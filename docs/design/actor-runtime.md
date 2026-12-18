@@ -1,0 +1,245 @@
+# Actor Runtime
+
+Aula runs TypeScript actors in one Node.js process. Each actor handles one
+message at a time. While one handler awaits I/O, other actors can run.
+
+A **message** is an immutable value. A **delivery** records the work of
+processing that message. Each actor has a **mailbox** of deliveries ordered
+by arrival. The **dispatcher** chooses whose turn runs next. The
+**supervisor** creates and restarts actor instances independently.
+
+## Actor contract
+
+```typescript
+type ActorRef = Readonly<{ id: string }>;
+type Receipt = Readonly<{ id: string; sequence: number }>;
+
+type Outgoing = Readonly<{
+  receiver: ActorRef;
+  content: string;
+  inReplyTo?: string;
+}>;
+
+type Message = Readonly<
+  Outgoing & {
+    id: string;
+    sender: ActorRef | null;
+    createdAt: number;
+    causationId?: string;
+  }
+>;
+
+type ActorContext = Readonly<{
+  self: ActorRef;
+  signal: AbortSignal;
+  send: (operationKey: string, message: Outgoing) => Receipt;
+  spawn: (operationKey: string, behaviorKey: string) => ActorRef;
+}>;
+
+type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | void>;
+type BehaviorFactory = (self: ActorRef) => Behavior;
+```
+
+A factory synchronously creates one behavior. It runs before the runtime
+claims the message, so it must not perform business side effects.
+
+A behavior can cache data in private memory. Correctness must never depend
+on that memory surviving between turns. Replacing an instance preserves the
+actor ID and mailbox.
+
+Only the runtime accesses its SQLite database. Business state lives in
+separate storage, so an update can commit before the runtime acknowledges
+the message. Use the input message ID to deduplicate or reconcile business
+effects across attempts.
+
+Inside a handler, `send` and `spawn` commit immediately or throw. The context
+expires when the handler settles. Return an optional envelope for one final
+send. Always specify the receiver. Handle replies in a later turn so the
+mailbox can advance.
+
+## One message from acceptance to completion
+
+### Accept
+
+The host calls `send(requestId, message)` or `spawn(requestId, behaviorKey)`.
+A receipt confirms durable acceptance. Processing may still be pending.
+
+Each operation has a stable identity. Reuse it when retrying the same work.
+
+| Origin | Identity |
+| --- | --- |
+| External request | External, operation kind, request ID |
+| Handler call | Internal, input message ID, operation kind, operation key |
+| Final send | Final, input message ID |
+
+Check committed operations first. Identical requests return the original
+receipt or reference, even if the target has since stopped or filled up.
+Conflicting arguments fail. Attempts share the same keys. Changing a key
+can repeat an effect.
+
+For a new immediate send, copy the envelope and reject blank or oversized content,
+unknown or disabled targets, and mailboxes at their unfinished-delivery limit.
+Never wait for capacity. In one transaction, store the message, pending
+delivery, operation identity, and receipt. Assign a unique message ID,
+creation time, and increasing sequence per receiver.
+
+The runtime supplies the sender and triggering input ID (`causationId`).
+External input has a null sender. The caller can identify a different
+request being answered with `inReplyTo`. Deliver a frozen copy, including
+nested references.
+
+### Dispatch
+
+The head is the earliest unfinished delivery by sequence. Only a `pending`
+head is eligible. An older `processing` or `prepared` delivery blocks every
+later message, including after a restart.
+
+Use an Akka-style shared ready queue. With one execution slot, actors A and B
+ready in that order, and mailboxes `[A1, A2]` and `[B1]`, the order is **A1, B1, A2**.
+
+1. Queue an enabled actor once at the tail if its head is pending and it
+   has no active turn. Never invoke a handler from `send` or `spawn`.
+2. On a later event-loop turn, reserve a slot and recheck eligibility.
+   Release the slot if the actor is no longer eligible. Otherwise reuse
+   the behavior or create it now. If initialization fails, release the slot
+   and leave the head pending.
+3. Claim the head by marking it `processing` and incrementing its attempt
+   number in one transaction. Invoke the handler once after confirmation.
+4. Release the slot when the turn ends. Recheck affected mailboxes after
+   every turn, lifecycle change, and operator decision. Always recheck the
+   receiver when a send is confirmed, including by readback or duplicate
+   request.
+
+### Complete
+
+```text
+pending ──claim──► processing ──acknowledge──► completed
+                       │                           ▲
+                    prepare                      apply
+                       │                           │
+                       └────────► prepared ────────┘
+```
+
+A turn owns its input through the completion writes. No other turn or
+operator decision can intervene. A void return completes the input in one
+transaction. Invalid output counts as handler failure.
+
+A valid final envelope takes two commits so a rejected send can be retried
+without running the handler again.
+
+1. **Prepare** saves the envelope and its final message ID on the source
+   delivery. This records intent only.
+2. **Apply** uses that same ID to commit all send records and complete the
+   source together. A self-send can use the mailbox capacity freed by the
+   departing input.
+
+If the target refuses the send, keep the output prepared and record the
+target and reason. No receipt exists. Release the execution slot and hold
+the head for an explicit decision. Stopping the source does not cancel its
+output. A stopped target still rejects new sends.
+
+## Actor lifecycle
+
+The runtime persists one of three states per actor. Only `enabled` actors
+accept new messages and begin turns. The supervisor creates a behavior
+only when dispatching a pending head.
+
+- **Spawn** commits a never-reused actor ID, registered behavior key,
+  `enabled` state, and operation result together. Return the reference.
+- **Stop** persists `stopped`, waits for any active turn, then drops the
+  instance. Pending deliveries stay in the mailbox.
+- **Start** rejects an active turn and leaves an enabled actor alone.
+  For a stopped or failed actor, require a registered factory and persist
+  `enabled`. Held inputs still need review.
+
+Following Erlang/OTP's approach to isolation, a handler failure affects
+only its actor. Drop the instance and hold the input for review. Create a
+fresh instance on the next eligible dispatch. If the factory is missing or
+throws, mark the actor `failed`. Keep persisted keys registered. Version 1
+has no key migration.
+
+## Storage and recovery
+
+One runtime owns the database. Acquire an exclusive OS lock for its canonical
+path before opening the single synchronous connection. Refuse a second owner.
+Hold the lock until the connection closes.
+
+Keep transactions short. Never invoke application code or await I/O inside
+a transaction. Confirm each write and update scheduling state before yielding.
+
+### When a write fails
+
+For an uncertain commit, check durable state outside the original transaction.
+A confirmed commit follows the normal success path. Retry only a
+confirmed rollback caused by a transient error, within a short, bounded
+SQLite retry window. Never retry a business rejection automatically.
+
+| Write | Evidence of commit |
+| --- | --- |
+| Send or spawn | Matching operation and its original result |
+| Claim | Same head in `processing` with the expected attempt and revision |
+| Prepare | Saved envelope and final message ID |
+| Apply or acknowledge | Completed input, or a rejection at the expected new revision for apply |
+| Lifecycle or operator decision | Expected lifecycle or delivery revision and outcome |
+
+Keep the slot through a claim or completion retry. Reuse the same result
+and IDs. Never rerun a handler to recover a write.
+
+If a storage error persists or the outcome cannot be established, stop
+dispatch and reject further operations across the runtime. Report the
+failure to the host. Resume only in a fresh process after recovery.
+
+### Restore from SQLite
+
+At startup, reconcile every mailbox before dispatch. Recovery requires no
+behavior instance. Even a stopped or failed source can have its saved output
+applied or its held input resolved.
+
+| Head | Action |
+| --- | --- |
+| Pending | Schedule when eligible. |
+| Processing | Hold for review. The handler may have run or the process may have died before invocation. |
+| Prepared | Apply the saved output unless a rejection was recorded. |
+| Completed or discarded | Skip terminal history. |
+
+### Resolve a held delivery
+
+Use `listUnresolved()` to inspect held inputs, attempts, revisions, committed
+operations, output, and failure reason. Check external effects first.
+`resolve(messageId, revision, decision)` checks the head, state, and revision
+in the same transaction as the decision. Reject stale decisions and heads
+owned by a turn. Each change advances the revision, including a refused
+reapply.
+
+| Decision | Required head | Result |
+| --- | --- | --- |
+| Complete | Processing | Confirm success when no required output is missing. |
+| Retry | Processing | Return the same head to pending for a new attempt. |
+| Reapply | Prepared | Retry only the saved send. |
+| Discard | Processing or prepared | Abandon the input and any unsent output. |
+
+For a valid retry or discard, invalidate the instance before committing
+the decision. Even if the write rolls back, never reuse that instance.
+Complete and reapply preserve a healthy instance. No decision undoes
+committed sends or spawns.
+
+Two full mailboxes can reject each other's outputs. Increase capacity and
+explicitly reapply both, or discard one and reapply the other once space
+is available. Freeing space alone never retries a recorded rejection.
+
+## Operations
+
+- `inspect()` lists all persisted actors, including stopped and failed ones.
+  `inspect(id)` adds failure reason, head, pending count, occupancy, and limit.
+- Log failures to stderr using only actor ID, operation, reason code, and
+  message ID when available. Exclude payloads and raw exceptions or stacks.
+- A deadline requests cancellation. A late return completes normally and a
+  throw follows the failure path. Stop and shutdown wait without forcing
+  cancellation. A handler that never settles can block either call until process exit.
+- Graceful shutdown rejects new external work and stops new claims. Committed
+  requests still return their original results while the database is open.
+  Let active turns finish, then close SQLite without draining the mailboxes.
+
+Acceptance is durable. Each claim allows at most one handler invocation.
+Only an explicit retry permits a new attempt. Business effects can outlive
+a crash. Retained history and receipts consume disk even with bounded mailboxes.
