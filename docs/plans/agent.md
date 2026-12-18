@@ -20,9 +20,9 @@ Repeat the live checks through the implemented adapters.
 
 ## 1. Agent behavior
 
-- [ ] Register `createAgentBehavior` with a controlled backend. Pass the
+- [x] Register `createAgentBehavior` with a controlled backend. Pass the
   actor ID, instructions, input message, and cancellation signal after claim.
-- [ ] Route a valid `reply` to the sender and acknowledge explicit `silent`
+- [x] Route a valid `reply` to the sender and acknowledge explicit `silent`
   without output. Hold exceptions, invalid results, and replies without a
   sender for review.
 
