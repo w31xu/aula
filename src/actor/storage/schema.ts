@@ -1,4 +1,9 @@
 export const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS last_commit (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    token TEXT NOT NULL
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS actors (
     id TEXT PRIMARY KEY,
     behavior_key TEXT NOT NULL,

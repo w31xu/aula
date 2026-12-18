@@ -1,0 +1,160 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { ActorRef, Receipt } from '../types.ts';
+import { transact } from './database.ts';
+import { readMessage } from './deliveries.ts';
+import { applyPrepared, type Prepared } from './final.ts';
+
+export type Decision = 'complete' | 'retry' | 'discard' | 'reapply';
+
+type Hooks = {
+  isRunning: (actorId: string) => boolean;
+  discard: (actorId: string) => void;
+  wake: (actorId: string) => void;
+};
+
+const HEADS = `
+  SELECT * FROM deliveries AS d
+  WHERE status NOT IN ('completed','discarded')
+  AND sequence = (SELECT min(sequence) FROM deliveries
+    WHERE actor_id = d.actor_id AND status NOT IN ('completed','discarded'))
+`;
+
+function summary(db: DatabaseSync) {
+  return db
+    .prepare('SELECT * FROM actors ORDER BY rowid')
+    .all()
+    .map((row) => ({
+      id: String(row.id),
+      behaviorKey: String(row.behavior_key),
+      status: String(row.status),
+    }));
+}
+
+function detail(db: DatabaseSync, id: string, limit: number) {
+  const actor = db.prepare('SELECT * FROM actors WHERE id=?').get(id);
+  if (!actor) {
+    throw new Error('Unknown actor');
+  }
+  const head = db.prepare(`${HEADS} AND actor_id=?`).get(id);
+  const counts = db
+    .prepare(`SELECT count(*) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
+    FROM deliveries WHERE actor_id=? AND status NOT IN ('completed','discarded')`)
+    .get(id);
+  return {
+    id,
+    behaviorKey: String(actor.behavior_key),
+    status: String(actor.status),
+    reason: actor.status === 'failed' ? 'factory_failure' : (head?.rejection_reason ?? null),
+    head: head && {
+      id: String(head.message_id),
+      status: String(head.status),
+      revision: Number(head.revision),
+      attempt: Number(head.attempt),
+    },
+    pending: Number(counts?.pending),
+    occupancy: Number(counts?.occupancy),
+    limit,
+  };
+}
+
+function operations(db: DatabaseSync, input: string) {
+  return db
+    .prepare(`SELECT identity,arguments,result FROM operations
+    WHERE json_extract(identity,'$[0]')='internal' AND json_extract(identity,'$[1]')=? ORDER BY rowid`)
+    .all(input)
+    .map((row) => {
+      const [, , kind, key] = JSON.parse(String(row.identity)) as string[];
+      return {
+        kind,
+        key,
+        arguments: String(row.arguments),
+        result: JSON.parse(String(row.result)) as ActorRef | Receipt,
+      };
+    });
+}
+
+function outputOf(value: string) {
+  const { id, receiver, content, inReplyTo } = JSON.parse(value) as Prepared;
+  return {
+    id,
+    receiver: { id: receiver },
+    content,
+    ...(inReplyTo === null ? {} : { inReplyTo }),
+  };
+}
+
+function unresolved(db: DatabaseSync, hooks: Hooks) {
+  return db
+    .prepare(`${HEADS} AND status IN ('processing','prepared') ORDER BY rowid`)
+    .all()
+    .filter((row) => !hooks.isRunning(String(row.actor_id)))
+    .map((row) => {
+      const input = String(row.message_id);
+      return {
+        message: readMessage(db, input),
+        attempt: Number(row.attempt),
+        revision: Number(row.revision),
+        status: String(row.status),
+        operations: operations(db, input),
+        output: row.prepared_output === null ? undefined : outputOf(String(row.prepared_output)),
+        reason: row.rejection_reason ?? 'unknown_outcome',
+      };
+    });
+}
+
+function validate(status: string, decision: Decision) {
+  if (decision === 'discard' && (status === 'processing' || status === 'prepared')) {
+    return;
+  }
+  if (status === 'prepared' && decision === 'reapply') {
+    return;
+  }
+  if (status === 'processing' && (decision === 'complete' || decision === 'retry')) {
+    return;
+  }
+  throw new Error('Invalid decision for delivery');
+}
+
+type Resolution = { id: string; revision: number; decision: Decision };
+
+function resolve(
+  db: DatabaseSync,
+  limit: number,
+  hooks: Hooks,
+  { id, revision, decision }: Resolution,
+) {
+  const result = transact(db, () => {
+    const head = db.prepare(`${HEADS} AND message_id=?`).get(id);
+    if (!head || head.revision !== revision) {
+      throw new Error('Stale delivery revision');
+    }
+    const actor = String(head.actor_id);
+    if (hooks.isRunning(actor)) {
+      throw new Error('Cannot resolve an active turn');
+    }
+    validate(String(head.status), decision);
+    if (decision === 'reapply') {
+      return { actor, receiver: applyPrepared(db, id, limit) };
+    }
+    if (decision !== 'complete') {
+      hooks.discard(actor);
+    }
+    const next = { retry: 'pending', discard: 'discarded', complete: 'completed' }[decision];
+    db.prepare(`UPDATE deliveries SET status=?, rejection_reason=NULL, prepared_output=NULL,
+      revision=revision+1 WHERE message_id=?`).run(next, id);
+    return { actor, receiver: undefined };
+  });
+  hooks.wake(result.actor);
+  if (result.receiver !== undefined) {
+    hooks.wake(result.receiver);
+  }
+}
+
+export function createRecovery(db: DatabaseSync, limit: number, hooks: Hooks) {
+  return {
+    all: () => summary(db),
+    detail: (id: string) => detail(db, id, limit),
+    listUnresolved: () => unresolved(db, hooks),
+    resolve: (request: Resolution) => resolve(db, limit, hooks, request),
+  };
+}

@@ -172,18 +172,16 @@ a transaction. Confirm each write and update scheduling state before yielding.
 
 ### When a write fails
 
-For an uncertain commit, check durable state outside the original transaction.
-A confirmed commit follows the normal success path. Retry only a
-confirmed rollback caused by a transient error, within a short, bounded
-SQLite retry window. Never retry a business rejection automatically.
+Each write transaction replaces a single SQLite row with a unique token.
+If commit reports an error and the transaction has ended, read that row
+immediately. A matching token confirms all writes in the transaction,
+including the operation result or delivery revision. The exclusive owner
+performs this check before another write can replace the token.
 
-| Write | Evidence of commit |
-| --- | --- |
-| Send or spawn | Matching operation and its original result |
-| Claim | Same head in `processing` with the expected attempt and revision |
-| Prepare | Saved envelope and final message ID |
-| Apply or acknowledge | Completed input, or a rejection at the expected new revision for apply |
-| Lifecycle or operator decision | Expected lifecycle or delivery revision and outcome |
+Roll back any still-open transaction. Retry only a confirmed rollback
+caused by SQLite busy or locked errors, at most three attempts in total.
+An unreadable token leaves the outcome unknown. Never retry a business
+rejection automatically.
 
 Keep the slot through a claim or completion retry. Reuse the same result
 and IDs. Never rerun a handler to recover a write.
@@ -208,7 +206,9 @@ applied or its held input resolved.
 ### Resolve a held delivery
 
 Use `listUnresolved()` to inspect held inputs, attempts, revisions, committed
-operations, output, and failure reason. Check external effects first.
+operations, output, and failure reason. Live turns are excluded. Check
+external effects first. Pass the input message ID, the observed revision,
+and a lowercase decision to `resolve`. Read the head again after a refusal.
 `resolve(messageId, revision, decision)` checks the head, state, and revision
 in the same transaction as the decision. Reject stale decisions and heads
 owned by a turn. Each change advances the revision, including a refused
@@ -238,8 +238,9 @@ is available. Freeing space alone never retries a recorded rejection.
   message ID when available. Exclude payloads and raw exceptions or stacks.
 - Set `handlerTimeoutMs` to request cancellation through `context.signal`
   once per turn. Use an integer from 1 to 2,147,483,647 milliseconds.
-  By default handlers have no deadline. A late return completes normally and a throw follows the
-  failure path. Stop and shutdown wait without forcing cancellation. A
+  By default handlers have no deadline. A late return completes normally
+  and a throw follows the failure path. Stop and shutdown wait without
+  forcing cancellation. A
   handler that never settles can block either call until process exit.
 - Graceful shutdown rejects new external work and stops new claims. Committed
   requests still return their original results while the database is open.

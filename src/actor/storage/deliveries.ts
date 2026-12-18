@@ -1,5 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../types.ts';
+import { transact } from './database.ts';
+
+export function readMessage(db: DatabaseSync, id: string) {
+  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
+  if (!row) {
+    throw new Error('Missing message for delivery');
+  }
+  const message: Message = Object.freeze({
+    id: String(row.id),
+    receiver: Object.freeze({ id: String(row.receiver_id) }),
+    sender: row.sender_id === null ? null : Object.freeze({ id: String(row.sender_id) }),
+    content: String(row.content),
+    createdAt: Number(row.created_at),
+    ...(row.causation_id === null ? {} : { causationId: String(row.causation_id) }),
+    ...(row.in_reply_to === null ? {} : { inReplyTo: String(row.in_reply_to) }),
+  });
+  return message;
+}
 
 export function createDeliveries(db: DatabaseSync) {
   const head = db.prepare(`
@@ -9,7 +27,6 @@ export function createDeliveries(db: DatabaseSync) {
       AND d.status NOT IN ('completed', 'discarded')
     ORDER BY d.sequence LIMIT 1
   `);
-  const read = db.prepare('SELECT * FROM messages WHERE id = ?');
   const claim = db.prepare(`
     UPDATE deliveries SET status = 'processing', attempt = attempt + 1, revision = revision + 1
     WHERE message_id = ? AND status = 'pending'
@@ -25,19 +42,7 @@ export function createDeliveries(db: DatabaseSync) {
     if (delivery?.status !== 'pending') {
       return;
     }
-    const row = read.get(String(delivery.message_id));
-    if (!row) {
-      throw new Error('Missing message for delivery');
-    }
-    const message: Message = Object.freeze({
-      id: String(row.id),
-      receiver: Object.freeze({ id: actorId }),
-      sender: row.sender_id === null ? null : Object.freeze({ id: String(row.sender_id) }),
-      content: String(row.content),
-      createdAt: Number(row.created_at),
-      ...(row.causation_id === null ? {} : { causationId: String(row.causation_id) }),
-      ...(row.in_reply_to === null ? {} : { inReplyTo: String(row.in_reply_to) }),
-    });
+    const message = readMessage(db, String(delivery.message_id));
     return { message, behaviorKey: String(delivery.behavior_key) };
   }
 
@@ -53,10 +58,18 @@ export function createDeliveries(db: DatabaseSync) {
         .map((row) => String(row.actor_id));
     },
     claim(id: string) {
-      return claim.run(id).changes === 1;
+      return transact(db, () => claim.run(id).changes === 1);
+    },
+    hold(id: string) {
+      transact(db, () =>
+        db
+          .prepare(`UPDATE deliveries SET rejection_reason='handler_failure', revision=revision+1
+        WHERE message_id=? AND status='processing'`)
+          .run(id),
+      );
     },
     acknowledge(id: string) {
-      if (complete.run(id).changes !== 1) {
+      if (transact(db, () => complete.run(id).changes) !== 1) {
         throw new Error('Expected a processing delivery');
       }
     },

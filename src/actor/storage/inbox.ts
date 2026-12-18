@@ -18,14 +18,14 @@ function accept<T extends ActorRef>(
   args: string,
   write: () => T,
 ): T {
-  return transact(db, () => {
-    const row = db.prepare('SELECT arguments, result FROM operations WHERE identity = ?').get(key);
-    if (row) {
-      if (row.arguments !== args) {
-        throw new Error('Operation conflict');
-      }
-      return Object.freeze(JSON.parse(String(row.result)) as T);
+  const row = db.prepare('SELECT arguments, result FROM operations WHERE identity = ?').get(key);
+  if (row) {
+    if (row.arguments !== args) {
+      throw new Error('Operation conflict');
     }
+    return Object.freeze(JSON.parse(String(row.result)) as T);
+  }
+  return transact(db, () => {
     const result = write();
     recordOperation(db, key, args, result);
     return Object.freeze(result);
@@ -53,12 +53,12 @@ export function createInbox(db: DatabaseSync, options: Options) {
 
   function spawn(requestId: string, behaviorKey: string, input?: Message): ActorRef {
     const key = identity('spawn', requestId, input);
+    const id = randomUUID();
     return accept(db, key, behaviorKey, () => {
       checkAdmission(input);
       if (!behaviorKey.isWellFormed() || !behaviorKeys.has(behaviorKey)) {
         throw new Error('Unknown behavior');
       }
-      const id = randomUUID();
       db.prepare('INSERT INTO actors (id, behavior_key) VALUES (?, ?)').run(id, behaviorKey);
       return { id };
     });
@@ -68,6 +68,7 @@ export function createInbox(db: DatabaseSync, options: Options) {
     const envelope = snapshot(message);
     const { receiver, content, inReplyTo } = envelope;
     const key = identity('send', requestId, input);
+    const id = randomUUID();
     const receipt = accept(db, key, JSON.stringify([receiver, content, inReplyTo]), () => {
       checkAdmission(input);
       validate(envelope, maxContentBytes);
@@ -76,7 +77,7 @@ export function createInbox(db: DatabaseSync, options: Options) {
         throw new Error(`Mailbox is ${reason}`);
       }
       const cause = input && { id: input.id, sender: input.receiver.id };
-      return enqueue(db, envelope, randomUUID(), cause);
+      return enqueue(db, envelope, id, cause);
     });
     options.onSend?.(receiver);
     return receipt;

@@ -60,10 +60,10 @@ active turns and leaves pending messages on disk.
 
 ## 5. Recovery and operator decisions
 
-- [ ] Reconcile heads on startup before dispatch. Expose inspection and
+- [x] Reconcile heads on startup before dispatch. Expose inspection and
   unresolved deliveries. Implement complete, retry, reapply, and discard
   with revision checks.
-- [ ] Read back uncertain commits. Retry only confirmed transient rollbacks
+- [x] Read back uncertain commits. Retry only confirmed transient rollbacks
   within a bounded window. Stop the runtime if the outcome remains unknown.
 
 Reject stale decisions and decisions on live turns. Verify instance invalidation

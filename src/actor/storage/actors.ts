@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { transact } from './database.ts';
 
 export function createActors(
   db: DatabaseSync,
@@ -19,7 +20,7 @@ export function createActors(
   return {
     stop(id: string) {
       if (lookup(id).status !== 'stopped') {
-        db.prepare("UPDATE actors SET status = 'stopped' WHERE id = ?").run(id);
+        transact(db, () => db.prepare("UPDATE actors SET status = 'stopped' WHERE id = ?").run(id));
       }
     },
     start(id: string) {
@@ -30,10 +31,14 @@ export function createActors(
       if (!keys.has(String(actor.behavior_key))) {
         throw new Error('Missing behavior factory');
       }
-      db.prepare("UPDATE actors SET status = 'enabled' WHERE id = ?").run(id);
+      transact(db, () => db.prepare("UPDATE actors SET status = 'enabled' WHERE id = ?").run(id));
     },
     fail(id: string) {
-      db.prepare("UPDATE actors SET status = 'failed' WHERE id = ? AND status = 'enabled'").run(id);
+      transact(db, () =>
+        db
+          .prepare("UPDATE actors SET status = 'failed' WHERE id = ? AND status = 'enabled'")
+          .run(id),
+      );
     },
   };
 }

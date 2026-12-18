@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA } from './schema.ts';
 
@@ -19,16 +20,51 @@ export function openDatabase(path: string) {
   }
 }
 
-export function transact<T>(db: DatabaseSync, write: () => T): T {
-  db.exec('BEGIN');
+function isTransient(error: unknown) {
+  if (!(error instanceof Error) || !('errcode' in error)) {
+    return false;
+  }
+  const primary = Number(error.errcode) & 255;
+  return primary === 5 || primary === 6; // SQLITE_BUSY or SQLITE_LOCKED
+}
+
+export class UnknownCommit extends Error {}
+
+function readToken(db: DatabaseSync) {
   try {
-    const result = write();
+    return db.prepare('SELECT token FROM last_commit').get()?.token;
+  } catch (cause) {
+    throw new UnknownCommit('Cannot confirm SQLite commit', { cause });
+  }
+}
+
+function commit(db: DatabaseSync, token: string) {
+  db.prepare('INSERT OR REPLACE INTO last_commit VALUES (1, ?)').run(token);
+  try {
     db.exec('COMMIT');
-    return result;
   } catch (error) {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK');
+    // Exclusive ownership and synchronous readback prevent another writer replacing the token.
+    if (db.isTransaction || readToken(db) !== token) {
+      throw error;
     }
-    throw error;
+  }
+}
+
+export function transact<T>(db: DatabaseSync, write: () => T): T {
+  const token = randomUUID();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      db.exec('BEGIN');
+      const result = write();
+      commit(db, token);
+      return result;
+    } catch (error) {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK');
+      }
+      if (attempt >= 3 || !isTransient(error)) {
+        throw error;
+      }
+    }
   }
 }

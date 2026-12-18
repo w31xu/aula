@@ -1,10 +1,8 @@
 import { createDispatcher } from './dispatcher.ts';
-import { createActors } from './storage/actors.ts';
-import { openDatabase } from './storage/database.ts';
-import { createDeliveries } from './storage/deliveries.ts';
-import { createFinalDelivery } from './storage/final.ts';
-import { createInbox } from './storage/inbox.ts';
-import { type Envelope, snapshot, validate } from './storage/messages.ts';
+import type { createInbox } from './storage/inbox.ts';
+import { snapshot, validate } from './storage/messages.ts';
+import { openStorage } from './storage/open.ts';
+import type { Decision } from './storage/recovery.ts';
 import { createSupervisor } from './supervisor.ts';
 import type { ActorContext, Behavior, BehaviorFactory, Message, Outgoing } from './types.ts';
 
@@ -16,105 +14,6 @@ type RuntimeOptions = {
   mailboxCapacity?: number;
   maxContentBytes?: number;
 };
-
-function isStorageError(error: unknown) {
-  return error instanceof Error && 'code' in error && error.code === 'ERR_SQLITE_ERROR';
-}
-
-function createStorageGate(db: ReturnType<typeof openDatabase>, stop: () => Promise<void>) {
-  let hasFailed = false;
-  let closing: Promise<void> | undefined;
-
-  function beginShutdown() {
-    closing ??= stop().then(() => db.close());
-  }
-
-  async function shutdown() {
-    beginShutdown();
-    await closing;
-  }
-
-  function fail() {
-    if (!hasFailed) {
-      hasFailed = true;
-      process.stderr.write(`${JSON.stringify({ reason: 'storage_failure' })}\n`);
-      beginShutdown();
-    }
-  }
-
-  function checkOpen() {
-    if (hasFailed || !db.isOpen) {
-      throw new Error('Runtime is closed');
-    }
-  }
-
-  // Block other turns synchronously, before a rejected promise reaches the dispatcher.
-  function guard<A extends unknown[], R>(call: (...args: A) => R) {
-    return (...args: A) => {
-      checkOpen();
-      try {
-        return call(...args);
-      } catch (error) {
-        if (isStorageError(error)) {
-          fail();
-        }
-        throw error;
-      }
-    };
-  }
-
-  return { guard, fail, isDraining: () => closing !== undefined, shutdown };
-}
-
-function openStorage(
-  options: RuntimeOptions,
-  keys: ReadonlySet<string>,
-  onSend: (id: string) => void,
-  stop: () => Promise<void>,
-) {
-  const db = openDatabase(options.database);
-  const { guard, fail, isDraining, shutdown } = createStorageGate(db, stop);
-  try {
-    const mailboxCapacity = options.mailboxCapacity ?? 100;
-    const maxContentBytes = options.maxContentBytes ?? 65536;
-    const inbox = createInbox(db, {
-      behaviorKeys: keys,
-      onSend,
-      isDraining,
-      mailboxCapacity,
-      maxContentBytes,
-    });
-    const actors = createActors(db, keys, isDraining);
-    const deliveries = createDeliveries(db);
-    const deliver = createFinalDelivery(db, mailboxCapacity);
-    return {
-      maxContentBytes,
-      actors: { start: guard(actors.start), stop: guard(actors.stop), fail: guard(actors.fail) },
-      complete: guard((input: string, output?: Envelope) => {
-        if (!output) {
-          deliveries.acknowledge(input);
-          return;
-        }
-        const receiver = deliver(input, output);
-        if (receiver !== undefined) {
-          onSend(receiver);
-        }
-      }),
-      inbox: { spawn: guard(inbox.spawn), send: guard(inbox.send) },
-      deliveries: {
-        pending: guard(deliveries.pending),
-        isReady: guard(deliveries.isReady),
-        claim: guard((id: string) => !isDraining() && deliveries.claim(id)),
-      },
-      candidates: deliveries.candidates(),
-      shutdown,
-      fail,
-    };
-  } catch (error) {
-    db.close();
-    throw error;
-  }
-}
 
 function createContext(input: Message, inbox: ReturnType<typeof createInbox>, timeout?: number) {
   const controller = new AbortController();
@@ -203,6 +102,7 @@ function createRunner(
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     if (!result.success) {
       supervisor.discard(actorId);
+      deliveries.hold(message.id);
       report(actorId, message.id, 'handler_failure');
       return;
     }
@@ -210,6 +110,15 @@ function createRunner(
   }
 
   return run;
+}
+
+function createInspector(storage: ReturnType<typeof openStorage>) {
+  function inspect(): ReturnType<typeof storage.all>;
+  function inspect(id: string): ReturnType<typeof storage.detail>;
+  function inspect(id?: string) {
+    return id === undefined ? storage.all() : storage.detail(id);
+  }
+  return inspect;
 }
 
 export function createRuntime(options: RuntimeOptions) {
@@ -229,7 +138,11 @@ export function createRuntime(options: RuntimeOptions) {
   const storage = openStorage(
     options,
     new Set(factories.keys()),
-    (id) => dispatcher.wake(id),
+    {
+      wake: (id) => dispatcher.wake(id),
+      isRunning: (id) => dispatcher.isRunning(id),
+      discard: supervisor.discard,
+    },
     () => dispatcher.stop(),
   );
   const { inbox, deliveries } = storage;
@@ -245,6 +158,11 @@ export function createRuntime(options: RuntimeOptions) {
   }
 
   return {
+    inspect: createInspector(storage),
+    listUnresolved: storage.listUnresolved,
+    resolve(id: string, revision: number, decision: Decision) {
+      storage.resolve({ id, revision, decision });
+    },
     spawn(requestId: string, key: string) {
       return inbox.spawn(requestId, key);
     },
