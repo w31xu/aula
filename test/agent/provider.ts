@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { appendFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 function send(packet: unknown) {
@@ -64,11 +65,61 @@ function answerCodex() {
     complete('completed');
   }
 }
+function parameter(key: string) {
+  const index = process.argv.indexOf(key);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
+function pi(packet: Record<string, unknown>) {
+  const file = join(process.cwd(), 'pi.jsonl');
+  if (packet.type === 'get_state') {
+    assert.equal(process.argv.includes('--session-dir'), false);
+    const id = parameter('--session-id') ?? readFileSync(file, 'utf8');
+    assert.equal(parameter('--model'), 'test-model');
+    assert.equal(parameter('--append-system-prompt')?.includes('Review changes.'), true);
+    send({
+      id: packet.id,
+      type: 'response',
+      success: true,
+      data: { sessionId: id, sessionFile: file },
+    });
+    return;
+  }
+  if (packet.type === 'prompt') {
+    const sessionId = parameter('--session-id');
+    if (sessionId === undefined) {
+      assert.equal(parameter('--session'), file);
+    } else {
+      writeFileSync(file, sessionId);
+    }
+    send({ id: packet.id, type: 'response', success: true });
+    prompt = String(packet.message);
+    if (prompt === 'cancel' || prompt === 'late') {
+      return;
+    }
+  }
+  const failure = packet.type === 'abort' ? 'aborted' : 'error';
+  const stopReason = prompt === 'cancel' || prompt === 'error' ? failure : 'stop';
+  const reply = prompt === 'silent' ? { type: 'silent' } : { type: 'reply', content: 'OK' };
+  const content = [
+    { type: 'thinking' },
+    { type: 'text', text: '' },
+    { type: 'text', text: JSON.stringify(reply) },
+  ];
+  if (prompt !== 'stale') {
+    send({ type: 'message_end', message: { role: 'assistant', content, stopReason } });
+  }
+  send({ type: 'agent_end', messages: [{ role: 'assistant', content, stopReason }] });
+}
+
 async function main() {
   for await (const line of createInterface({ input: process.stdin })) {
     const packet = JSON.parse(line);
-    appendFileSync('events', `${packet.method}\n`);
-    codex(packet);
+    appendFileSync('events', `${packet.method ?? packet.type}\n`);
+    if (process.argv[2] === '--mode') {
+      pi(packet);
+    } else {
+      codex(packet);
+    }
   }
 }
 await main();

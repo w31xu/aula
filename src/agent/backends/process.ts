@@ -20,6 +20,12 @@ export function record(value: unknown): Packet {
   }
   return value as Packet;
 }
+export function fragment(value: unknown) {
+  if (typeof value !== 'string') {
+    throw new Error('Invalid text fragment');
+  }
+  return value;
+}
 export function text(value: unknown) {
   if (typeof value !== 'string' || value.length === 0) {
     throw new Error('Missing backend field');

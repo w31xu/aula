@@ -61,10 +61,10 @@ and use the terminal outcome. Run the live checks below with Codex.
 
 ## 4. Pi RPC
 
-- [ ] Let Pi choose its session directory. Persist the session ID and
+- [x] Let Pi choose its session directory. Persist the session ID and
   exact file path before the first prompt.
   Restore by file and verify both values before submitting input.
-- [ ] Handle Pi completion and cancellation events. Extract shared process
+- [x] Handle Pi completion and cancellation events. Extract shared process
   or result handling only where both adapters have identical requirements.
 
 Remove a saved file and verify that Pi cannot silently start fresh under
