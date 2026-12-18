@@ -47,8 +47,8 @@ A behavior can cache data in private memory. Correctness must never depend
 on that memory surviving between turns. Replacing an instance preserves the
 actor ID and mailbox.
 
-Only the runtime accesses its SQLite database. Business state lives in
-separate storage, so an update can commit before the runtime acknowledges
+Only the runtime accesses its SQLite tables. Business state uses separate
+transactions, so an update can commit before the runtime acknowledges
 the message. Use the input message ID to deduplicate or reconcile business
 effects across attempts.
 
