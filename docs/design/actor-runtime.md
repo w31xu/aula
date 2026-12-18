@@ -77,6 +77,7 @@ receipt or reference, even if the target has since stopped or filled up.
 Conflicting arguments fail. Attempts share the same keys. Changing a key
 can repeat an effect.
 
+Require well-formed Unicode for behavior keys, content, and reply references.
 For a new immediate send, copy the envelope and reject blank or oversized content,
 unknown or disabled targets, and mailboxes at their unfinished-delivery limit.
 Never wait for capacity. In one transaction, store the message, pending
@@ -160,9 +161,10 @@ has no key migration.
 
 ## Storage and recovery
 
-One runtime owns the database. Acquire an exclusive OS lock for its canonical
-path before opening the single synchronous connection. Refuse a second owner.
-Hold the lock until the connection closes.
+One runtime owns the database file. Open a single synchronous SQLite
+connection in exclusive locking mode. Acquire the file lock with an
+exclusive transaction before accessing the schema or accepting work.
+Refuse a second owner and retain the lock until the connection closes.
 
 Keep transactions short. Never invoke application code or await I/O inside
 a transaction. Confirm each write and update scheduling state before yielding.

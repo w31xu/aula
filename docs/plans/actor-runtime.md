@@ -16,12 +16,12 @@ handler progress with promises so scheduling assertions do not depend on sleeps.
 
 ## 1. Persistent storage
 
-- [ ] Prove exclusive ownership with two processes before choosing a lock
+- [x] Prove exclusive ownership with two processes before choosing a lock
   implementation. The second process must fail to open the runtime even
   while the first is idle. A new owner must succeed after the first exits.
-- [ ] Open one synchronous connection. Define actors, messages, deliveries,
+- [x] Open one synchronous connection. Define actors, messages, deliveries,
   and operations. Enforce unique operation identities and mailbox sequences.
-- [ ] Implement transactional spawn and send with immutable snapshots,
+- [x] Implement transactional spawn and send with immutable snapshots,
   admission checks, and lookup of committed results before admission.
 
 Verify that reopening preserves IDs, receipts, and FIFO order. Reject conflicting
