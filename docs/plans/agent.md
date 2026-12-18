@@ -32,12 +32,12 @@ Verify that only an explicit retry runs a failed input again.
 
 ## 2. Durable conversation bindings
 
-- [ ] Let the host provision a new agent before its first request. Keep
+- [x] Let the host provision a new agent before its first request. Keep
   bindings keyed by agent ID on a host-owned SQLite connection.
   Repeating provisioning must preserve an existing binding.
-- [ ] Persist the provider reference before sending the first prompt.
+- [x] Persist the provider reference before sending the first prompt.
   Refuse missing records, uncertain writes, and unavailable bound sessions.
-- [ ] Coordinate replacement with stop, inspection, and restart. Defer
+- [x] Coordinate replacement with stop, inspection, and restart. Defer
   replacement unless the stopped mailbox is empty or its head is pending
   with zero attempts.
 
