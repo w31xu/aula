@@ -6,3 +6,22 @@ export type Outgoing = Readonly<{
   content: string;
   inReplyTo?: string;
 }>;
+
+export type Message = Readonly<
+  Outgoing & {
+    id: string;
+    sender: ActorRef | null;
+    createdAt: number;
+    causationId?: string;
+  }
+>;
+
+export type ActorContext = Readonly<{
+  self: ActorRef;
+  signal: AbortSignal;
+  send: (operationKey: string, message: Outgoing) => Receipt;
+  spawn: (operationKey: string, behaviorKey: string) => ActorRef;
+}>;
+
+export type Behavior = (message: Message, context: ActorContext) => Promise<void>;
+export type BehaviorFactory = (self: ActorRef) => Behavior;

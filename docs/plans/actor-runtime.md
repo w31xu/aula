@@ -29,9 +29,9 @@ keys. Force a rollback and check that no partial records survive.
 
 ## 2. Dispatch
 
-- [ ] Connect the behavior registry and supervisor to the dispatcher.
+- [x] Connect the behavior registry and supervisor to the dispatcher.
   Reserve a slot, initialize the behavior if needed, and claim the pending head.
-- [ ] Run one handler per turn. Support immediate context operations and
+- [x] Run one handler per turn. Support immediate context operations and
   acknowledge a void result. Recheck affected mailboxes before yielding.
 
 Verify A1, B1, A2 with one slot and overlap across actors with two slots.

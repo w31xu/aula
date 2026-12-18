@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ActorRef, Outgoing, Receipt } from '../types.ts';
+import type { ActorRef, Message, Outgoing, Receipt } from '../types.ts';
 import { transact } from './database.ts';
 
 type Options = {
   behaviorKeys: ReadonlySet<string>;
   mailboxCapacity: number;
   maxContentBytes: number;
+  isDraining?: () => boolean;
+  onSend?: (receiver: string) => void;
 };
 
 function accept<T extends ActorRef>(
@@ -54,15 +56,23 @@ function checkMailbox(db: DatabaseSync, id: string, capacity: number) {
 
 function enqueue(
   db: DatabaseSync,
-  receiver: string,
-  content: string,
-  inReplyTo: string | null,
+  envelope: { receiver: string; content: string; inReplyTo: string | null },
+  input?: Message,
 ): Receipt {
+  const { receiver, content, inReplyTo } = envelope;
   const id = randomUUID();
   db.prepare(`
-    INSERT INTO messages (id, receiver_id, content, created_at, in_reply_to)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(id, receiver, content, Date.now(), inReplyTo);
+    INSERT INTO messages (id, receiver_id, content, created_at, in_reply_to, sender_id, causation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    receiver,
+    content,
+    Date.now(),
+    inReplyTo,
+    input?.receiver.id ?? null,
+    input?.id ?? null,
+  );
   const row = db
     .prepare(`
     INSERT INTO deliveries (message_id, actor_id, sequence)
@@ -71,6 +81,10 @@ function enqueue(
   `)
     .get(id, receiver, receiver);
   return { id, sequence: Number(row?.sequence) };
+}
+
+function identity(kind: string, key: string, input?: Message) {
+  return JSON.stringify(input ? ['internal', input.id, kind, key] : ['external', kind, key]);
 }
 
 export function createInbox(db: DatabaseSync, options: Options) {
@@ -82,9 +96,16 @@ export function createInbox(db: DatabaseSync, options: Options) {
     }
   }
 
-  function spawn(requestId: string, behaviorKey: string): ActorRef {
-    const key = JSON.stringify(['external', 'spawn', requestId]);
+  function checkAdmission(input?: Message) {
+    if (!input && options.isDraining?.() === true) {
+      throw new Error('Runtime is closed to new requests');
+    }
+  }
+
+  function spawn(requestId: string, behaviorKey: string, input?: Message): ActorRef {
+    const key = identity('spawn', requestId, input);
     return accept(db, key, behaviorKey, () => {
+      checkAdmission(input);
       if (!behaviorKey.isWellFormed() || !behaviorKeys.has(behaviorKey)) {
         throw new Error('Unknown behavior');
       }
@@ -94,12 +115,13 @@ export function createInbox(db: DatabaseSync, options: Options) {
     });
   }
 
-  function send(requestId: string, message: Outgoing): Receipt {
+  function send(requestId: string, message: Outgoing, input?: Message): Receipt {
     const receiver = message.receiver.id;
     const content = message.content;
     const inReplyTo = message.inReplyTo ?? null;
-    const key = JSON.stringify(['external', 'send', requestId]);
-    return accept(db, key, JSON.stringify([receiver, content, inReplyTo]), () => {
+    const key = identity('send', requestId, input);
+    const receipt = accept(db, key, JSON.stringify([receiver, content, inReplyTo]), () => {
+      checkAdmission(input);
       if (
         !content.isWellFormed() ||
         content.trim().length === 0 ||
@@ -111,8 +133,10 @@ export function createInbox(db: DatabaseSync, options: Options) {
         throw new Error('Invalid reply reference');
       }
       checkMailbox(db, receiver, mailboxCapacity);
-      return enqueue(db, receiver, content, inReplyTo);
+      return enqueue(db, { receiver, content, inReplyTo }, input);
     });
+    options.onSend?.(receiver);
+    return receipt;
   }
 
   return { spawn, send };
