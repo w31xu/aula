@@ -1,0 +1,124 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "*.json", "!package-lock.json"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 10 }
+        },
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 50 } },
+        "noExcessiveNestedCallbacks": { "level": "error", "options": { "max": 3 } },
+        "noVoid": "error",
+        "useMaxParams": { "level": "error", "options": { "max": 4 } }
+      },
+      "correctness": { "noUnusedFunctionParameters": "error" },
+      "nursery": {
+        "noExcessiveNestedBlocks": { "level": "error", "options": { "max": 3 } },
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useConsistentBooleanName": "error",
+        "useExhaustiveSwitchCases": {
+          "level": "error",
+          "options": { "requireExplicitCase": true }
+        },
+        "useStrictBooleanExpressions": "error"
+      },
+      "style": {
+        "noDefaultExport": "error",
+        "noEnum": "error",
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 300 } },
+        "noNegationElse": "error",
+        "noNestedTernary": "error",
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error",
+        "noUselessElse": "error",
+        "useBlockStatements": "error",
+        "useConsistentArrayType": { "level": "error", "options": { "syntax": "shorthand" } },
+        "useConsistentTypeDefinitions": { "level": "error", "options": { "style": "type" } },
+        "useDefaultParameterLast": "error",
+        "useErrorCause": "error",
+        "useExplicitLengthCheck": "error",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": { "filenameCases": ["kebab-case"] }
+        },
+        "useImportType": "error",
+        "useImportsFirst": "error",
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "conventions": [
+              {
+                "selector": { "kind": "const", "scope": "global" },
+                "formats": ["CONSTANT_CASE"]
+              },
+              {
+                "selector": { "kind": "variable" },
+                "formats": ["camelCase"]
+              },
+              {
+                "selector": { "kind": "function" },
+                "formats": ["camelCase"]
+              },
+              {
+                "selector": { "kind": "functionParameter" },
+                "formats": ["camelCase"]
+              },
+              {
+                "selector": { "kind": "typeLike" },
+                "formats": ["PascalCase"]
+              }
+            ]
+          }
+        },
+        "useNodejsImportProtocol": "error",
+        "useShorthandFunctionType": "error",
+        "useSingleVarDeclarator": "error",
+        "useTemplate": "error",
+        "useThrowOnlyError": "error"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "error",
+        "noExplicitAny": "error",
+        "noFocusedTests": "error",
+        "noImportCycles": "error",
+        "noShadow": "error",
+        "noSkippedTests": "error",
+        "noTsIgnore": "error",
+        "noUnnecessaryConditions": "error",
+        "useErrorMessage": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["test/**/*.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": { "maxAllowedComplexity": 15 }
+            },
+            "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 80 } },
+            "noExcessiveNestedCallbacks": { "level": "error", "options": { "max": 4 } }
+          },
+          "nursery": {
+            "noExcessiveNestedBlocks": { "level": "error", "options": { "max": 4 } }
+          },
+          "style": {
+            "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 500 } }
+          }
+        }
+      }
+    }
+  ]
+}

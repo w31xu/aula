@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+# Git adds instructional comments when opening the commit editor.
+if [ "${GIT_EDITOR-}" = ":" ]; then
+  message=$(git stripspace < "$1")
+else
+  message=$(git stripspace --strip-comments < "$1")
+fi
+
+if ! node -e 'process.exit(/^[a-z]+: \S.*$/u.test(process.argv[1]) ? 0 : 1)' -- "$message"; then
+  echo 'Use one line in the format "type: description", e.g. "fix: handle empty input".' >&2
+  exit 1
+fi

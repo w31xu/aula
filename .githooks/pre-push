@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+checked=""
+while read -r ref oid remote_ref remote_oid; do
+  if [ "$ref" = "(delete)" ]; then
+    continue
+  fi
+
+  commit=$(git rev-parse --verify "$oid^{commit}")
+  case " $checked " in
+    *" $commit "*) continue ;;
+  esac
+
+  echo "Checking $ref ($commit)"
+  sh .githooks/check-tree "$commit" coverage </dev/null
+  checked="$checked $commit"
+done

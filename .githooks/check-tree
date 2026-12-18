@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+# A private index keeps partial staging and unrelated working tree edits intact.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/aula-check.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/project"
+export GIT_INDEX_FILE="$tmp/index"
+git read-tree "$1"
+git checkout-index --all --ignore-skip-worktree-bits --prefix="$tmp/project/"
+
+# Child processes must not inherit the original repository's Git state.
+unset $(git rev-parse --local-env-vars)
+cd "$tmp/project"
+npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+npm run "$2"

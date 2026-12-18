@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+tree=$(git write-tree)
+exec sh .githooks/check-tree "$tree" verify
