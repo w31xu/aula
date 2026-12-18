@@ -72,15 +72,16 @@ after a confirmed but initially uncertain send.
 
 ## 6. Process crash tests
 
-Terminate a child process at each boundary and reopen the same database.
-Check persisted records as well as handler invocations.
+- [x] Terminate a child process at each boundary and reopen the same database.
+  Check persisted records, database integrity, and handler invocations.
 
 | Interruption | Expected result |
 | --- | --- |
 | Before or after send commit | No records or one accepted delivery |
 | After claim or during execution | Processing head awaits review |
 | After prepare | Apply the saved output unless already rejected |
-| During apply | Both the send and acknowledgment commit or neither does |
+| During or after apply | Both the send and acknowledgment commit or neither does |
+| After a recorded rejection | Restarting the target still requires explicit reapply |
 | After acknowledgment | No replay |
 
 Run `npm run format` and `npm run check` for each phase. Run `npm run knip`
