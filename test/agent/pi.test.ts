@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { createPiBackend } from '../../src/agent/backends/pi.ts';
 import { fixture } from './fixture.ts';
@@ -13,7 +12,8 @@ test('Pi checks the saved file and ID and never recreates lost history', async (
   });
   assert.deepEqual(await backend.run(f.input()), { type: 'reply', content: 'OK' });
   assert.deepEqual(await backend.run(f.input('silent')), { type: 'silent' });
-  const file = join(f.options.workspace, 'pi.jsonl');
+  const file = f.options.bindings.read('a').reference;
+  assert.ok(file);
   unlinkSync(file);
   await assert.rejects(backend.run(f.input()), /session file/);
   assert.equal(f.events().filter((event) => event === 'prompt').length, 2);
@@ -23,7 +23,8 @@ test('Pi rejects a different session and a failed turn carrying stale text', asy
   const f = fixture(t);
   const backend = createPiBackend(f.options);
   await assert.rejects(backend.run(f.input('error')), /Pi turn/);
-  const file = join(f.options.workspace, 'pi.jsonl');
+  const file = f.options.bindings.read('a').reference;
+  assert.ok(file);
   writeFileSync(file, 'other');
   await assert.rejects(backend.run(f.input()), /session mismatch/);
   assert.equal(f.events().filter((event) => event === 'prompt').length, 1);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 
 function send(packet: unknown) {
   process.stdout.write(`${JSON.stringify(packet)}\n`);
@@ -69,8 +70,18 @@ function parameter(key: string) {
   const index = process.argv.indexOf(key);
   return index === -1 ? undefined : process.argv[index + 1];
 }
-function pi(packet: Record<string, unknown>) {
-  const file = join(process.cwd(), 'pi.jsonl');
+async function pause() {
+  appendFileSync('events', 'paused\n');
+  const deadline = Date.now() + 5000;
+  while (!existsSync('release')) {
+    if (Date.now() > deadline) {
+      throw new Error('Missing release');
+    }
+    await delay(5);
+  }
+}
+async function pi(packet: Record<string, unknown>) {
+  const file = parameter('--session') ?? join(process.cwd(), `${parameter('--session-id')}.jsonl`);
   if (packet.type === 'get_state') {
     assert.equal(process.argv.includes('--session-dir'), false);
     const id = parameter('--session-id') ?? readFileSync(file, 'utf8');
@@ -93,6 +104,9 @@ function pi(packet: Record<string, unknown>) {
     }
     send({ id: packet.id, type: 'response', success: true });
     prompt = String(packet.message);
+    if (prompt === 'paused') {
+      await pause();
+    }
     if (prompt === 'cancel' || prompt === 'late') {
       return;
     }
@@ -178,11 +192,12 @@ function agy({ id, method, params }: Record<string, unknown>) {
 }
 
 async function main() {
+  appendFileSync('children', `${process.pid}\n`);
   for await (const line of createInterface({ input: process.stdin })) {
     const packet = JSON.parse(line);
     appendFileSync('events', `${packet.method ?? packet.type}\n`);
     if (process.argv[2] === '--mode') {
-      pi(packet);
+      await pi(packet);
     } else if (process.argv[2] === 'acp') {
       agy(packet);
     } else {

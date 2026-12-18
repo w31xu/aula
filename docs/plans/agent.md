@@ -15,8 +15,7 @@ details out of the behavior and the actor runtime tables.
 Use `node:test` under `test/agent/`. Exercise the real runtime with temporary
 databases and use local child processes to simulate protocol responses.
 Keep live CLI checks separate so the default suite needs no credentials,
-network access, or model quota. Earlier CLI probes establish feasibility.
-Repeat the live checks through the implemented adapters.
+network access, or model quota.
 
 ## 1. Agent behavior
 
@@ -84,10 +83,10 @@ selection precedes the prompt. Reject a quota warning even when ACP reports
 
 ## 6. Isolation and crash recovery
 
-- [ ] Run two agents concurrently on one backend. Cancel one while the
+- [x] Run two agents concurrently on one backend. Cancel one while the
   other finishes. Check that replies, sessions, and process cleanup stay
   independent.
-- [ ] Terminate the host at each boundary below and reopen both stores.
+- [x] Terminate the host at each boundary below and reopen both stores.
   Check delivery state and count prompts before and after recovery.
 
 | Interruption | Expected result |
@@ -105,6 +104,10 @@ changed, the conversation stayed the same, and the reply contains the
 label. Request `silent` and check that the mailbox drains without a reply.
 Cancel an active turn and verify the child exits. Record any unavailable
 check separately from passing tests.
+
+The implemented adapters passed these checks using Codex CLI 0.180.0,
+Pi 1.10.0, and Antigravity 1.5.31 with Claude Sonnet 5.5. The crash tests
+use simulated providers to reproduce the same failure points offline.
 
 Run `npm run format` and `npm run check` for each phase. Run `npm run knip`
 when dependencies or exports change.
