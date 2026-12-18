@@ -1,0 +1,101 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import type { createBindings } from '../bindings.ts';
+import { validateResult } from '../result.ts';
+import type { RunInput } from '../types.ts';
+
+export type Options = {
+  bindings: ReturnType<typeof createBindings>;
+  workspace: string;
+  model: string;
+  executable?: string;
+};
+export const FORMAT =
+  'Return exactly one JSON object, without Markdown. Use {"type":"reply","content":"your answer"} or {"type":"silent"} if no reply is needed.';
+
+export type Packet = Record<string, unknown>;
+export function record(value: unknown): Packet {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Invalid backend packet');
+  }
+  return value as Packet;
+}
+export function text(value: unknown) {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error('Missing backend field');
+  }
+  return value;
+}
+function parse(line: string) {
+  try {
+    return record(JSON.parse(line));
+  } catch (cause) {
+    throw new Error('Invalid backend JSON', { cause });
+  }
+}
+
+function connect(options: Options, command: string, args: string[]) {
+  const child = spawn(options.executable ?? command, args, {
+    cwd: options.workspace,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  const lines = createInterface({ input: child.stdout });
+  const source = lines[Symbol.asyncIterator]();
+  child.on('error', () => lines.close());
+  child.stdin.on('error', () => lines.close());
+  function send(packet: Packet) {
+    child.stdin.write(`${JSON.stringify(packet)}\n`);
+  }
+  async function receive() {
+    const line = await source.next();
+    if (line.done === true) {
+      throw new Error('Backend exited before completion');
+    }
+    return parse(line.value);
+  }
+  return {
+    send,
+    receive,
+    kill: () => child.kill('SIGKILL'),
+    async close() {
+      child.stdin.end();
+      lines.close();
+      child.stdout.resume();
+      child.kill();
+      const timer = setTimeout(() => child.kill('SIGKILL'), 1500);
+      await closed;
+      clearTimeout(timer);
+    },
+  };
+}
+export type Connection = Pick<ReturnType<typeof connect>, 'send' | 'receive'>;
+type Request = { command: string; args: string[]; input: RunInput; options: Options };
+
+export async function runProcess(
+  request: Request,
+  execute: (connection: Connection) => Promise<string>,
+) {
+  const {
+    input: { signal },
+    command,
+    args,
+    options,
+  } = request;
+  signal.throwIfAborted();
+  const child = connect(options, command, args);
+  // Allow the protocol to report a final outcome before terminating an unresponsive child.
+  let timer: NodeJS.Timeout | undefined;
+  function abort() {
+    timer = setTimeout(child.kill, 3000);
+  }
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const output = await execute(child);
+    return validateResult(parse(output));
+  } finally {
+    signal.removeEventListener('abort', abort);
+    clearTimeout(timer);
+    await child.close();
+  }
+}

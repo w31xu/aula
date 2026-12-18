@@ -1,0 +1,101 @@
+import type { AgentBackend, RunInput } from '../types.ts';
+import { FORMAT, type Options, type Packet, record, runProcess, text } from './process.ts';
+import { createRpc } from './rpc.ts';
+
+type CodexOptions = Options & { sandbox?: 'read-only' | 'workspace-write' };
+type Rpc = ReturnType<typeof createRpc>;
+
+async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
+  const binding = options.bindings.read(input.agentId);
+  await rpc.call('initialize', { clientInfo: { name: 'aula', version: '1.0' } });
+  rpc.notify('initialized', {});
+  const config = {
+    cwd: options.workspace,
+    model: options.model,
+    sandbox: options.sandbox ?? 'read-only',
+    approvalPolicy: 'never',
+    developerInstructions: `${input.instructions}\n${FORMAT}`,
+  };
+  const response =
+    binding.reference === null
+      ? await rpc.call('thread/start', config)
+      : await rpc.call('thread/resume', { ...config, threadId: binding.reference });
+  const id = text(record(response.thread).id);
+  if (binding.reference === null) {
+    options.bindings.bind(binding, id);
+  } else if (binding.reference !== id) {
+    throw new Error('Unexpected Codex thread');
+  }
+  return id;
+}
+
+function assistantText(params: Packet, turnId: string) {
+  const item = record(params.item);
+  if (params.turnId === turnId && item.type === 'agentMessage' && item.phase !== 'commentary') {
+    return text(item.text);
+  }
+  return;
+}
+
+function collect(event: Packet, threadId: string, turnId: string, state: { answer: string }) {
+  if (event.method !== 'item/completed' && event.method !== 'turn/completed') {
+    return;
+  }
+  const params = record(event.params);
+  if (params.threadId !== threadId) {
+    return;
+  }
+  if (event.method === 'item/completed') {
+    state.answer = assistantText(params, turnId) ?? state.answer;
+    return;
+  }
+  const turn = record(params.turn);
+  if (turn.id !== turnId) {
+    return;
+  }
+  if (turn.status !== 'completed') {
+    throw new Error('Codex turn failed');
+  }
+  return state.answer;
+}
+
+async function execute(rpc: Rpc, options: CodexOptions, input: RunInput) {
+  const threadId = await openThread(rpc, options, input);
+  const early: Packet[] = [];
+  input.signal.throwIfAborted();
+  const response = await rpc.call(
+    'turn/start',
+    { threadId, input: [{ type: 'text', text: input.message.content }] },
+    (event) => early.push(event),
+  );
+  const turnId = text(record(response.turn).id);
+  const state = { answer: '' };
+  function cancel() {
+    rpc.request('turn/interrupt', { threadId, turnId });
+  }
+  const { signal } = input;
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    if (signal.aborted) {
+      cancel();
+    }
+    for (;;) {
+      const result = collect(early.shift() ?? (await rpc.next()), threadId, turnId, state);
+      if (result !== undefined) {
+        return result;
+      }
+    }
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+export function createCodexBackend(options: CodexOptions): AgentBackend {
+  return {
+    run(input) {
+      return runProcess({ command: 'codex', args: ['app-server'], options, input }, (connection) =>
+        execute(createRpc(connection), options, input),
+      );
+    },
+  };
+}

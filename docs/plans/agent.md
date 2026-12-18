@@ -48,10 +48,10 @@ stopped until the binding is confirmed.
 
 ## 3. Codex App Server
 
-- [ ] Implement the first complete adapter. Start the configured executable
+- [x] Implement the first complete adapter. Start the configured executable
   in the assigned workspace, initialize it, open the thread, and send one
   prompt. Apply the instructions, model, and permission settings.
-- [ ] Match events to the active thread and turn. Validate the complete
+- [x] Match events to the active thread and turn. Validate the complete
   final JSON result. Handle cancellation and wait for process exit on
   both success and failure.
 
