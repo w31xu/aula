@@ -73,9 +73,9 @@ confirm that the answer is never returned. Run the live checks with Pi.
 
 ## 5. Antigravity ACP
 
-- [ ] Check session loading support, create or load the conversation, and
+- [x] Check session loading support, create or load the conversation, and
   select the configured model on every turn.
-- [ ] Ignore replayed history. Collect only current response chunks and
+- [x] Ignore replayed history. Collect only current response chunks and
   validate both the stop reason and the resulting JSON. Forward cancellation.
 
 Simulate a restored session with a different default model. Verify model

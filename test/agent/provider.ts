@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -111,12 +111,80 @@ function pi(packet: Record<string, unknown>) {
   send({ type: 'agent_end', messages: [{ role: 'assistant', content, stopReason }] });
 }
 
+function chunk(sessionId: string, text: string) {
+  send({
+    method: 'session/update',
+    params: {
+      sessionId,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+    },
+  });
+}
+let activePrompt: unknown;
+function agy({ id, method, params }: Record<string, unknown>) {
+  const config = params as { sessionId: string; modelId: string; prompt: { text: string }[] };
+  const reply = (result: unknown) => send({ id, result });
+  switch (method) {
+    case 'initialize':
+      reply({ protocolVersion: 1, agentCapabilities: { loadSession: !existsSync('no-load') } });
+      return;
+    case 'session/new':
+      reply({ sessionId: 's' });
+      return;
+    case 'session/load':
+      assert.equal(config.sessionId, 's');
+      chunk('s', 'stale');
+      reply({});
+      return;
+    case 'session/set_model':
+      assert.equal(config.modelId, 'test-model');
+      reply({});
+      return;
+    case 'session/prompt': {
+      activePrompt = id;
+      const content = config.prompt[0]?.text ?? '';
+      assert.match(content, /Review changes/);
+      chunk('other', 'ignore');
+      chunk('s', '');
+      prompt = content;
+      if (content.endsWith('cancel')) {
+        chunk('s', 'partial');
+        return;
+      }
+      if (content.endsWith('quota')) {
+        chunk('s', 'Quota reached');
+      } else {
+        const answer = content.endsWith('silent')
+          ? { type: 'silent' }
+          : { type: 'reply', content: 'OK' };
+        chunk('s', '{');
+        chunk('s', JSON.stringify(answer).slice(1));
+      }
+      if (!content.endsWith('late')) {
+        reply({ stopReason: 'end_turn' });
+      }
+      return;
+    }
+    case 'session/cancel':
+      assert.equal(config.sessionId, 's');
+      send({
+        id: activePrompt,
+        result: { stopReason: prompt.endsWith('late') ? 'end_turn' : 'cancelled' },
+      });
+      return;
+    default:
+      throw new Error('Unexpected method');
+  }
+}
+
 async function main() {
   for await (const line of createInterface({ input: process.stdin })) {
     const packet = JSON.parse(line);
     appendFileSync('events', `${packet.method ?? packet.type}\n`);
     if (process.argv[2] === '--mode') {
       pi(packet);
+    } else if (process.argv[2] === 'acp') {
+      agy(packet);
     } else {
       codex(packet);
     }
