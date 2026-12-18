@@ -1,7 +1,9 @@
 import { createDispatcher } from './dispatcher.ts';
 import { openDatabase } from './storage/database.ts';
 import { createDeliveries } from './storage/deliveries.ts';
+import { createFinalDelivery } from './storage/final.ts';
 import { createInbox } from './storage/inbox.ts';
+import { type Envelope, snapshot, validate } from './storage/messages.ts';
 import { createSupervisor } from './supervisor.ts';
 import type { ActorContext, Behavior, BehaviorFactory, Message, Outgoing } from './types.ts';
 
@@ -71,22 +73,35 @@ function openStorage(
   const db = openDatabase(options.database);
   const { guard, fail, isDraining, shutdown } = createStorageGate(db, stop);
   try {
+    const mailboxCapacity = options.mailboxCapacity ?? 100;
+    const maxContentBytes = options.maxContentBytes ?? 65536;
     const inbox = createInbox(db, {
       behaviorKeys: keys,
       onSend,
       isDraining,
-      mailboxCapacity: options.mailboxCapacity ?? 100,
-      maxContentBytes: options.maxContentBytes ?? 65536,
+      mailboxCapacity,
+      maxContentBytes,
     });
     const deliveries = createDeliveries(db);
+    const deliver = createFinalDelivery(db, mailboxCapacity);
     return {
+      maxContentBytes,
+      complete: guard((input: string, output?: Envelope) => {
+        if (!output) {
+          deliveries.acknowledge(input);
+          return;
+        }
+        const receiver = deliver(input, output);
+        if (receiver !== undefined) {
+          onSend(receiver);
+        }
+      }),
       inbox: { spawn: guard(inbox.spawn), send: guard(inbox.send) },
       deliveries: {
         pending: guard(deliveries.pending),
         isReady: guard(deliveries.isReady),
         fail: guard(deliveries.fail),
         claim: guard((id: string) => !isDraining() && deliveries.claim(id)),
-        acknowledge: guard(deliveries.acknowledge),
       },
       candidates: deliveries.candidates(),
       shutdown,
@@ -133,14 +148,20 @@ async function invoke(
   behavior: Behavior,
   message: Message,
   turn: ReturnType<typeof createContext>,
+  maxContentBytes: number,
 ) {
   try {
-    const result: unknown = await behavior(message, turn.context);
-    return result === undefined;
-  } catch {
-    return false;
-  } finally {
+    const result = await behavior(message, turn.context);
     turn.expire();
+    if (result === undefined) {
+      return { success: true } as const;
+    }
+    const output = snapshot(result);
+    validate(output, maxContentBytes);
+    return { success: true, output } as const;
+  } catch {
+    turn.expire();
+    return { success: false } as const;
   }
 }
 
@@ -167,12 +188,13 @@ function createRunner(
       return;
     }
     const turn = createContext(message, inbox);
-    if (!(await invoke(behavior, message, turn))) {
+    const result = await invoke(behavior, message, turn, storage.maxContentBytes);
+    if (!result.success) {
       supervisor.discard(actorId);
       report(actorId, message.id, 'handler_failure');
       return;
     }
-    deliveries.acknowledge(message.id);
+    storage.complete(message.id, result.output);
   }
 
   return run;

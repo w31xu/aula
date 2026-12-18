@@ -40,9 +40,9 @@ turns, nested handler calls, or duplicate claims.
 
 ## 3. Final delivery
 
-- [ ] Prepare the envelope and stable output ID. Apply the send and source
+- [x] Prepare the envelope and stable output ID. Apply the send and source
   acknowledgment atomically. Record target refusals on the source.
-- [ ] Enforce mailbox capacity for immediate and final sends. Credit a
+- [x] Enforce mailbox capacity for immediate and final sends. Credit a
   departing input only for an atomic self-send.
 
 Verify that prepare creates no receipt, a refused output blocks its mailbox,

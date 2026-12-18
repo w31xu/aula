@@ -23,5 +23,6 @@ export type ActorContext = Readonly<{
   spawn: (operationKey: string, behaviorKey: string) => ActorRef;
 }>;
 
-export type Behavior = (message: Message, context: ActorContext) => Promise<void>;
+// biome-ignore lint/suspicious/noConfusingVoidType: Async handlers with no return infer Promise<void>.
+export type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | void>;
 export type BehaviorFactory = (self: ActorRef) => Behavior;

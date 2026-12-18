@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ActorRef, Message, Outgoing, Receipt } from '../types.ts';
 import { transact } from './database.ts';
+import { enqueue, recordOperation, refusal, snapshot, validate } from './messages.ts';
 
 type Options = {
   behaviorKeys: ReadonlySet<string>;
@@ -26,61 +27,9 @@ function accept<T extends ActorRef>(
       return Object.freeze(JSON.parse(String(row.result)) as T);
     }
     const result = write();
-    db.prepare('INSERT INTO operations (identity, arguments, result) VALUES (?, ?, ?)').run(
-      key,
-      args,
-      JSON.stringify(result),
-    );
+    recordOperation(db, key, args, result);
     return Object.freeze(result);
   });
-}
-
-function checkMailbox(db: DatabaseSync, id: string, capacity: number) {
-  const actor = db.prepare('SELECT status FROM actors WHERE id = ?').get(id);
-  if (!actor) {
-    throw new Error('Receiver is unknown');
-  }
-  if (actor.status !== 'enabled') {
-    throw new Error('Receiver is disabled');
-  }
-  const count = db
-    .prepare(`
-    SELECT count(*) AS size FROM deliveries
-    WHERE actor_id = ? AND status NOT IN ('completed', 'discarded')
-  `)
-    .get(id);
-  if (Number(count?.size) >= capacity) {
-    throw new Error('Mailbox is full');
-  }
-}
-
-function enqueue(
-  db: DatabaseSync,
-  envelope: { receiver: string; content: string; inReplyTo: string | null },
-  input?: Message,
-): Receipt {
-  const { receiver, content, inReplyTo } = envelope;
-  const id = randomUUID();
-  db.prepare(`
-    INSERT INTO messages (id, receiver_id, content, created_at, in_reply_to, sender_id, causation_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    receiver,
-    content,
-    Date.now(),
-    inReplyTo,
-    input?.receiver.id ?? null,
-    input?.id ?? null,
-  );
-  const row = db
-    .prepare(`
-    INSERT INTO deliveries (message_id, actor_id, sequence)
-    SELECT ?, ?, coalesce(max(sequence), 0) + 1 FROM deliveries WHERE actor_id = ?
-    RETURNING sequence
-  `)
-    .get(id, receiver, receiver);
-  return { id, sequence: Number(row?.sequence) };
 }
 
 function identity(kind: string, key: string, input?: Message) {
@@ -116,24 +65,18 @@ export function createInbox(db: DatabaseSync, options: Options) {
   }
 
   function send(requestId: string, message: Outgoing, input?: Message): Receipt {
-    const receiver = message.receiver.id;
-    const content = message.content;
-    const inReplyTo = message.inReplyTo ?? null;
+    const envelope = snapshot(message);
+    const { receiver, content, inReplyTo } = envelope;
     const key = identity('send', requestId, input);
     const receipt = accept(db, key, JSON.stringify([receiver, content, inReplyTo]), () => {
       checkAdmission(input);
-      if (
-        !content.isWellFormed() ||
-        content.trim().length === 0 ||
-        Buffer.byteLength(content) > maxContentBytes
-      ) {
-        throw new Error('Invalid message content');
+      validate(envelope, maxContentBytes);
+      const reason = refusal(db, receiver, mailboxCapacity);
+      if (reason) {
+        throw new Error(`Mailbox is ${reason}`);
       }
-      if (inReplyTo !== null && !inReplyTo.isWellFormed()) {
-        throw new Error('Invalid reply reference');
-      }
-      checkMailbox(db, receiver, mailboxCapacity);
-      return enqueue(db, { receiver, content, inReplyTo }, input);
+      const cause = input && { id: input.id, sender: input.receiver.id };
+      return enqueue(db, envelope, randomUUID(), cause);
     });
     options.onSend?.(receiver);
     return receipt;
