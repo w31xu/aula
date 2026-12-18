@@ -1,4 +1,5 @@
 import { createDispatcher } from './dispatcher.ts';
+import { createActors } from './storage/actors.ts';
 import { openDatabase } from './storage/database.ts';
 import { createDeliveries } from './storage/deliveries.ts';
 import { createFinalDelivery } from './storage/final.ts';
@@ -11,6 +12,7 @@ type RuntimeOptions = {
   database: string;
   behaviors: Record<string, BehaviorFactory>;
   concurrency?: number;
+  handlerTimeoutMs?: number;
   mailboxCapacity?: number;
   maxContentBytes?: number;
 };
@@ -82,10 +84,12 @@ function openStorage(
       mailboxCapacity,
       maxContentBytes,
     });
+    const actors = createActors(db, keys, isDraining);
     const deliveries = createDeliveries(db);
     const deliver = createFinalDelivery(db, mailboxCapacity);
     return {
       maxContentBytes,
+      actors: { start: guard(actors.start), stop: guard(actors.stop), fail: guard(actors.fail) },
       complete: guard((input: string, output?: Envelope) => {
         if (!output) {
           deliveries.acknowledge(input);
@@ -100,7 +104,6 @@ function openStorage(
       deliveries: {
         pending: guard(deliveries.pending),
         isReady: guard(deliveries.isReady),
-        fail: guard(deliveries.fail),
         claim: guard((id: string) => !isDraining() && deliveries.claim(id)),
       },
       candidates: deliveries.candidates(),
@@ -113,7 +116,14 @@ function openStorage(
   }
 }
 
-function createContext(input: Message, inbox: ReturnType<typeof createInbox>) {
+function createContext(input: Message, inbox: ReturnType<typeof createInbox>, timeout?: number) {
+  const controller = new AbortController();
+  const timer =
+    timeout === undefined
+      ? undefined
+      : setTimeout(() => {
+          controller.abort(new DOMException('Handler deadline exceeded', 'TimeoutError'));
+        }, timeout);
   let isActive = true;
   function check() {
     if (!isActive) {
@@ -122,7 +132,7 @@ function createContext(input: Message, inbox: ReturnType<typeof createInbox>) {
   }
   const context: ActorContext = {
     self: input.receiver,
-    signal: new AbortController().signal,
+    signal: controller.signal,
     spawn(key, behaviorKey) {
       check();
       return inbox.spawn(key, behaviorKey, input);
@@ -135,6 +145,7 @@ function createContext(input: Message, inbox: ReturnType<typeof createInbox>) {
   return {
     context: Object.freeze(context),
     expire() {
+      clearTimeout(timer);
       isActive = false;
     },
   };
@@ -168,6 +179,7 @@ async function invoke(
 function createRunner(
   storage: ReturnType<typeof openStorage>,
   supervisor: ReturnType<typeof createSupervisor>,
+  timeout?: number,
 ) {
   const { inbox, deliveries } = storage;
   async function run(actorId: string) {
@@ -180,14 +192,14 @@ function createRunner(
     try {
       behavior = supervisor.acquire(message.receiver, behaviorKey);
     } catch {
-      deliveries.fail(actorId);
+      storage.actors.fail(actorId);
       report(actorId, message.id, 'factory_failure');
       return;
     }
     if (!deliveries.claim(message.id)) {
       return;
     }
-    const turn = createContext(message, inbox);
+    const turn = createContext(message, inbox, timeout);
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     if (!result.success) {
       supervisor.discard(actorId);
@@ -201,6 +213,13 @@ function createRunner(
 }
 
 export function createRuntime(options: RuntimeOptions) {
+  const timeout = options.handlerTimeoutMs;
+  if (
+    timeout !== undefined &&
+    (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647)
+  ) {
+    throw new RangeError('Invalid handler timeout');
+  }
   const concurrency = options.concurrency ?? 1;
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
     throw new RangeError('Concurrency must be a positive integer');
@@ -217,7 +236,7 @@ export function createRuntime(options: RuntimeOptions) {
   const dispatcher = createDispatcher({
     concurrency,
     isReady: deliveries.isReady,
-    run: createRunner(storage, supervisor),
+    run: createRunner(storage, supervisor, timeout),
     onFailure: storage.fail,
   });
 
@@ -231,6 +250,18 @@ export function createRuntime(options: RuntimeOptions) {
     },
     send(requestId: string, message: Outgoing) {
       return inbox.send(requestId, message);
+    },
+    async stop(id: string) {
+      storage.actors.stop(id);
+      await dispatcher.pause(id);
+      supervisor.discard(id);
+    },
+    start(id: string) {
+      if (dispatcher.isRunning(id)) {
+        throw new Error('Actor has an active turn');
+      }
+      storage.actors.start(id);
+      dispatcher.wake(id);
     },
     shutdown: storage.shutdown,
   };

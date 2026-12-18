@@ -50,8 +50,8 @@ and applying a saved result never reruns the handler.
 
 ## 4. Lifecycle and isolation
 
-- [ ] Implement stop, start, graceful shutdown, and cooperative deadlines.
-- [ ] Drop failed instances. Hold a failed handler's input for review.
+- [x] Implement stop, start, graceful shutdown, and cooperative deadlines.
+- [x] Drop failed instances. Hold a failed handler's input for review.
   Leave the head pending and mark the actor failed if its factory throws.
 
 Verify that unaffected actors progress, a stopped actor retains pending work,

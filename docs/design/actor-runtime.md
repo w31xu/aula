@@ -147,11 +147,12 @@ only when dispatching a pending head.
 
 - **Spawn** commits a never-reused actor ID, registered behavior key,
   `enabled` state, and operation result together. Return the reference.
-- **Stop** persists `stopped`, waits for any active turn, then drops the
-  instance. Pending deliveries stay in the mailbox.
-- **Start** rejects an active turn and leaves an enabled actor alone.
-  For a stopped or failed actor, require a registered factory and persist
-  `enabled`. Held inputs still need review.
+- **Stop** (`await runtime.stop(id)`) persists `stopped`, waits for the active
+  turn, then drops the instance. Pending deliveries stay in the mailbox.
+- **Start** (`runtime.start(id)`) rejects an active turn and leaves an enabled
+  actor alone. For a stopped or failed actor, require a factory and persist
+  `enabled`. Held inputs still need review. Both calls reject unknown IDs
+  and new lifecycle changes during shutdown.
 
 Following Erlang/OTP's approach to isolation, a handler failure affects
 only its actor. Drop the instance and hold the input for review. Create a
@@ -235,9 +236,11 @@ is available. Freeing space alone never retries a recorded rejection.
   `inspect(id)` adds failure reason, head, pending count, occupancy, and limit.
 - Log failures to stderr using only actor ID, operation, reason code, and
   message ID when available. Exclude payloads and raw exceptions or stacks.
-- A deadline requests cancellation. A late return completes normally and a
-  throw follows the failure path. Stop and shutdown wait without forcing
-  cancellation. A handler that never settles can block either call until process exit.
+- Set `handlerTimeoutMs` to request cancellation through `context.signal`
+  once per turn. Use an integer from 1 to 2,147,483,647 milliseconds.
+  By default handlers have no deadline. A late return completes normally and a throw follows the
+  failure path. Stop and shutdown wait without forcing cancellation. A
+  handler that never settles can block either call until process exit.
 - Graceful shutdown rejects new external work and stops new claims. Committed
   requests still return their original results while the database is open.
   Let active turns finish, then close SQLite without draining the mailboxes.

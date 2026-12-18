@@ -13,6 +13,7 @@ export function createDeliveries(db: DatabaseSync) {
   const claim = db.prepare(`
     UPDATE deliveries SET status = 'processing', attempt = attempt + 1, revision = revision + 1
     WHERE message_id = ? AND status = 'pending'
+      AND EXISTS (SELECT 1 FROM actors WHERE id = deliveries.actor_id AND status = 'enabled')
   `);
   const complete = db.prepare(`
     UPDATE deliveries SET status = 'completed', revision = revision + 1
@@ -50,9 +51,6 @@ export function createDeliveries(db: DatabaseSync) {
         .prepare("SELECT DISTINCT actor_id FROM deliveries WHERE status = 'pending'")
         .all()
         .map((row) => String(row.actor_id));
-    },
-    fail(actorId: string) {
-      db.prepare("UPDATE actors SET status = 'failed' WHERE id = ?").run(actorId);
     },
     claim(id: string) {
       return claim.run(id).changes === 1;

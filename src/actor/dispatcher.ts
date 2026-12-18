@@ -7,8 +7,7 @@ type Dispatch = {
 
 export function createDispatcher({ concurrency, isReady, run, onFailure }: Dispatch) {
   const ready = new Set<string>();
-  const running = new Set<string>();
-  const drained = Promise.withResolvers<void>();
+  const running = new Map<string, PromiseWithResolvers<void>>();
   let isScheduled = false;
   let isClosing = false;
 
@@ -28,10 +27,8 @@ export function createDispatcher({ concurrency, isReady, run, onFailure }: Dispa
 
   function release(id: string) {
     // Recheck the durable head after clearing ownership, without yielding.
+    running.get(id)?.resolve();
     running.delete(id);
-    if (isClosing && running.size === 0) {
-      drained.resolve();
-    }
     wake(id);
   }
 
@@ -44,7 +41,7 @@ export function createDispatcher({ concurrency, isReady, run, onFailure }: Dispa
       }
       slots--;
       ready.delete(id);
-      running.add(id);
+      running.set(id, Promise.withResolvers<void>());
       run(id)
         .then(() => release(id))
         .catch(() => {
@@ -54,14 +51,16 @@ export function createDispatcher({ concurrency, isReady, run, onFailure }: Dispa
     }
   }
 
-  function stop() {
+  async function stop() {
     isClosing = true;
     ready.clear();
-    if (running.size === 0) {
-      drained.resolve();
-    }
-    return drained.promise;
+    await Promise.all(Array.from(running.values(), (turn) => turn.promise));
   }
 
-  return { wake, stop };
+  function pause(id: string) {
+    ready.delete(id);
+    return running.get(id)?.promise;
+  }
+
+  return { wake, stop, pause, isRunning: (id: string) => running.has(id) };
 }
