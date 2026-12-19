@@ -69,6 +69,7 @@ Review whether each dependency belongs there even when lint permits it.
 | `npm run verify` | Run lint and type checking. |
 | `npm test` | Run Vitest once for `test/**/*.test.ts`. |
 | `npm run test:watch` | Rerun affected tests on changes. |
+| `npm run bench` | Run benchmarks separately and print latency and throughput. |
 | `npm run coverage` | Run tests and enforce 90% line, 85% branch and 90% function coverage across `src/`, including unloaded files. |
 | `npm run check` | Run verification and coverage. |
 | `npm run knip` | Find unused files, exports and dependencies. |
@@ -87,21 +88,30 @@ entry (including claim), and handler entry through return. Compare fresh
 and resumed sessions separately. A simulated provider measures local
 process and protocol overhead only.
 
-To check SQLite and waiter costs, use the same fixture on both revisions.
+### Benchmarks
 
-1. Seed 0, 1,000 and 10,000 completed collaborations for the same bot.
-   Each has a root input, a delegated request and its consumed result.
-2. Keep 100 roots deferred with one pending child each. Pause dispatch.
-   Register 20 distinct requests with `?wait`. Measure `notify()`, the
-   sender's outstanding count and `inspect()` separately. Discard four
-   warmups and compare the median of 31 runs.
-3. With history fixed at 10,000, vary waiters from 1 to 100. Then keep
-   20 waiters and vary delegation depth from one to eight. For a combined
-   delay sample, schedule an immediate before notifying and inspecting
-   once, then measure until the immediate runs.
-4. Verify that the count includes deferred delegations and unconsumed
-   results. Check write costs separately with dispatch enabled. Avoid
-   absolute timing thresholds in the test suite.
+Run `npm run bench` on an idle machine. To isolate a workload, use
+`npm run bench -- outstanding`, `npm run bench -- waiters` or
+`npm run bench -- delivery`. Use the same command on both revisions.
+Vitest runs one file at a time and reports latency in milliseconds and
+throughput in operations per second. After four warmups, read benchmarks
+take 101 samples. Delivery benchmarks start with an empty database and
+measure 400 sequential requests as history grows. Compare repeated runs
+and check percentiles and relative margin of error alongside the mean.
+
+| Workload | What varies |
+| --- | --- |
+| Outstanding results and inspection | 0, 1,000 or 10,000 completed collaborations |
+| Waiter notification | History, 1–100 waiting clients or 1–8 delegation levels, one variable at a time |
+| Request completion | Direct delivery or one delegation with a result returned to the sender |
+
+Read benchmarks use a temporary database with 100 deferred root requests.
+Setup and cleanup are outside the timed calls. The combined waiter sample
+schedules an immediate, notifies clients, inspects the root actor and waits
+for the immediate. Delivery benchmarks run the live dispatcher with local
+behaviors and measure one request at a time through observed completion.
+No external provider is required. Benchmarks have no speed thresholds
+and run separately from `npm run check`.
 
 ## Backend verification
 

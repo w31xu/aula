@@ -18,6 +18,7 @@
     "verify": "npm run lint && npm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest --watch",
+    "bench": "vitest bench --run --no-file-parallelism --reporter=verbose",
     "coverage": "vitest run --coverage",
     "check": "npm run verify && npm run coverage",
     "knip": "knip",

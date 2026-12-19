@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "src/**/*.ts",
+      "bench/**/*.ts",
       "scripts/**/*.ts",
       "vitest.config.ts",
       "test/**/*.ts",
@@ -138,7 +139,7 @@
       }
     },
     {
-      "includes": ["test/**/*.ts"],
+      "includes": ["test/**/*.ts", "bench/**/*.ts"],
       "linter": {
         "rules": {
           "complexity": {

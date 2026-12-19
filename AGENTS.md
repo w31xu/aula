@@ -13,7 +13,7 @@
 - Respect [module boundaries](docs/development.md#module-boundaries). Use registration when several callers would otherwise select the same implementation.
 - Prefer durable messages and asynchronous events. Allow eventual consistency when intermediate states are safe.
 - Avoid locks where possible. Use short transactions when partial writes would break an invariant.
-- Optimize only after observing a problem through user experience or measurements. Compare the same workload before and after.
+- Optimize only after observing a problem through user experience or measurements. Compare the same workload before and after. Keep Vitest benchmarks in `bench/**/*.bench.ts` and run them separately with `npm run bench`.
 - Choose consistent, descriptive names and straightforward control flow. Omit redundant comments. Explain only non-obvious reasons.
 - Keep common CLI tasks short. Use names in operator workflows, show meaningful progress and give an actionable recovery step.
 - Update the relevant design document when a contract changes. Keep each change and its tests focused on one problem.
