@@ -3,7 +3,7 @@
 An agent is an actor that delegates work to an `AgentBackend`. Its actor ID
 is its identity. The [actor runtime](actor-runtime.md) owns the mailbox,
 schedules turns, and recovers deliveries. The agent behavior passes each
-message to the backend and routes the result.
+message to the backend and validates the result.
 
 ## Registering an agent
 
@@ -26,8 +26,10 @@ const reviewer = runtime.spawn('create-reviewer', 'reviewer-v1');
 ```
 
 The runtime persists the behavior key and looks up its factory on restart.
-Keep `reviewer-v1` registered for existing reviewers. Changes to the
-instructions or backend semantics require a new key.
+Keep `reviewer-v1` registered for existing reviewers. This example captures
+one definition in the factory. The [server](server.md#startup-and-shutdown)
+instead loads each saved definition by actor ID through a shared factory.
+Version the key when the factory changes how it interprets a definition.
 
 The host configures the workspace and permissions. The backend and its
 execution environment enforce those permissions for tools and subprocesses.
@@ -36,10 +38,9 @@ while keeping each agent's execution state separate.
 
 ## Processing a message
 
-Every turn starts with a message. The host sends scheduled checks and
-external events through the same mailbox. External sends have no sender,
-so any request that may produce a reply must go through an entry actor
-that forwards the request and consumes the response.
+The host sends requests, scheduled checks, and external events directly
+to the same agent mailbox. The runtime routes replies according to the
+sender.
 
 After the runtime claims the message, the behavior calls `run` once with
 the actor ID, registered instructions, original message, and cancellation
@@ -63,23 +64,19 @@ interface AgentBackend {
 }
 ```
 
-For `reply`, the behavior returns a final envelope addressed to
-`message.sender` with `inReplyTo` set to `message.id`. The runtime records
-`causationId`. For `silent`, the behavior completes without sending a
-message. The caller receives no completion notice.
+The behavior returns a validated `reply` to the runtime. Only an explicit
+`silent` allows the agent to acknowledge without output. A backend can
+report a failed test as a normal reply. It must throw when execution
+leaves external effects uncertain.
 
-The backend can report a failed test or denied operation as a normal
-result. It must throw if execution leaves external effects uncertain.
+The [runtime](actor-runtime.md#complete) stores an external reply with
+the acknowledgment. The host reads it by request ID, including after a
+restart. For an actor sender, the runtime sends a correlated message.
+A refused internal reply can be reapplied without repeating the turn.
 
-An exception, a missing or invalid result, or a reply without a sender
-leaves the input held for review. A crash before the runtime saves the
-result can leave the same uncertainty. Reconcile external effects using
-`message.id` before retrying the input.
-
-Once the runtime saves a reply, recovery only concerns delivery. If the
-recipient is stopped or its mailbox is full, the runtime holds the prepared
-reply for [resolution](actor-runtime.md#resolve-a-held-delivery). Reapplying
-it never calls the backend again.
+An exception, invalid result, or crash before the result commits can
+leave a processing input held for review. Reconcile external effects
+using `message.id` before retrying.
 
 ## Managing conversations
 
@@ -88,9 +85,9 @@ The binding store manages only its own table. The host owns the connection
 and closes it after all users finish, including when initialization fails.
 
 For a stateful backend, provision a durable record for each new agent
-before accepting work. Only a record
-marked as new permits initial creation. The backend saves the provider's
-conversation ID before sending the first prompt. The ID alone cannot
+before accepting work. Only a record marked as new permits initial
+creation. The backend saves the provider's conversation ID before sending
+the first prompt. The ID alone cannot
 prove that the prompt ran or that the provider saved any history.
 
 All clients of one installation share the same authority and conversation

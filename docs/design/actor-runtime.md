@@ -20,6 +20,8 @@ type Outgoing = Readonly<{
   inReplyTo?: string;
 }>;
 
+type Reply = Readonly<{ type: 'reply'; content: string }>;
+
 type Message = Readonly<
   Outgoing & {
     id: string;
@@ -36,7 +38,7 @@ type ActorContext = Readonly<{
   spawn: (operationKey: string, behaviorKey: string) => ActorRef;
 }>;
 
-type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | void>;
+type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | Reply | void>;
 type BehaviorFactory = (self: ActorRef) => Behavior;
 ```
 
@@ -53,9 +55,9 @@ the message. Use the input message ID to deduplicate or reconcile business
 effects across attempts.
 
 Inside a handler, `send` and `spawn` commit immediately or throw. The context
-expires when the handler settles. Return an optional envelope for one final
-send. Always specify the receiver. Handle replies in a later turn so the
-mailbox can advance.
+expires when the handler settles. Return a `Reply` to answer the current input,
+an `Outgoing` envelope for a final send to an explicit receiver, or nothing
+to acknowledge without output. Handle incoming replies in later turns.
 
 ## One message from acceptance to completion
 
@@ -122,8 +124,19 @@ pending ──claim──► processing ──acknowledge──► completed
 ```
 
 A turn owns its input through the completion writes. No other turn or
-operator decision can intervene. A void return completes the input in one
-transaction. Invalid output counts as handler failure.
+operator decision can intervene. Invalid output, including a reply that
+exceeds the message size limit, counts as handler failure.
+
+- A void return acknowledges the input without output.
+- A reply to external input commits the reply text and acknowledgment
+  in one update to the delivery. It creates no message or mailbox work.
+- A reply to another actor becomes a final send to the sender. The input
+  ID supplies both `inReplyTo` and `causationId`.
+
+The host can call `runtime.request(requestId)` to read the original external
+message, delivery status, and reply. An unknown send returns `undefined`.
+A null reply means no reply has committed. Check the status to distinguish
+unfinished work, discard, and completion without output.
 
 A valid final envelope takes two commits so a rejected send can be retried
 without running the handler again.
@@ -162,9 +175,11 @@ has no key migration.
 
 ## Storage and recovery
 
-One runtime owns the database file. Open a single synchronous SQLite
-connection in exclusive locking mode. Acquire the file lock with an
-exclusive transaction before accessing the schema or accepting work.
+A standalone runtime owns its SQLite connection. When embedded in the
+[server](server.md#persistence-and-recovery), it borrows the server's
+connection. In both cases, use one synchronous connection in exclusive
+locking mode per database. Acquire the file lock with an exclusive
+transaction before enabling lock retention or accessing the schema.
 Refuse a second owner and retain the lock until the connection closes.
 
 Keep transactions short. Never invoke application code or await I/O inside
@@ -172,7 +187,7 @@ a transaction. Confirm each write and update scheduling state before yielding.
 
 ### When a write fails
 
-Each write transaction replaces a single SQLite row with a unique token.
+Each runtime write transaction replaces a single SQLite row with a unique token.
 If commit reports an error and the transaction has ended, read that row
 immediately. A matching token confirms all writes in the transaction,
 including the operation result or delivery revision. The exclusive owner
@@ -192,7 +207,9 @@ failure to the host. Resume only in a fresh process after recovery.
 
 ### Restore from SQLite
 
-At startup, reconcile every mailbox before dispatch. Recovery requires no
+At startup, reconcile every mailbox before dispatch. Standalone runtimes
+then dispatch automatically. The server defers dispatch until startup
+succeeds, including across asynchronous recovery steps. Recovery requires no
 behavior instance. Even a stopped or failed source can have its saved output
 applied or its held input resolved.
 
@@ -240,11 +257,11 @@ is available. Freeing space alone never retries a recorded rejection.
   once per turn. Use an integer from 1 to 2,147,483,647 milliseconds.
   By default handlers have no deadline. A late return completes normally
   and a throw follows the failure path. Stop and shutdown wait without
-  forcing cancellation. A
-  handler that never settles can block either call until process exit.
+  forcing cancellation. A handler that never settles can block either
+  call until process exit.
 - Graceful shutdown rejects new external work and stops new claims. Committed
-  requests still return their original results while the database is open.
-  Let active turns finish, then close SQLite without draining the mailboxes.
+  requests still return their original receipts while active turns finish.
+  Leave queued messages on disk. Only the owner closes the connection.
 
 Acceptance is durable. Each claim allows at most one handler invocation.
 Only an explicit retry permits a new attempt. Business effects can outlive

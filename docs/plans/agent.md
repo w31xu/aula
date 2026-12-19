@@ -1,9 +1,8 @@
 # Agent implementation plan
 
 Use the [agent design](../design/agent.md) as the contract.
-Deliver each phase as a tested commit. The first milestone is a request
-that travels from an entry actor to an agent and back through the existing
-[actor runtime](../design/actor-runtime.md).
+Deliver each phase as a tested commit. The first milestone is a direct
+request with a durable result in the [actor runtime](../design/actor-runtime.md).
 
 ## Module boundaries
 
@@ -21,13 +20,13 @@ network access, or model quota.
 
 - [x] Register `createAgentBehavior` with a controlled backend. Pass the
   actor ID, instructions, input message, and cancellation signal after claim.
-- [x] Route a valid `reply` to the sender and acknowledge explicit `silent`
-  without output. Hold exceptions, invalid results, and replies without a
-  sender for review.
+- [ ] Return a valid `reply` to the runtime and acknowledge explicit `silent`
+  without output. Hold exceptions and malformed results.
 
-Verify both reply references against the input ID. Stop the entry actor
-before delivery, then reapply the prepared reply and count one backend call.
-Verify that only an explicit retry runs a failed input again.
+Read an external reply by request ID. For an internal reply, verify both
+message references. Stop the calling actor before delivery, then reapply
+the prepared reply and count one backend call. Only an explicit retry
+can run a failed input again.
 
 ## 2. Durable conversation bindings
 
@@ -86,26 +85,27 @@ selection precedes the prompt. Reject a quota warning even when ACP reports
 - [x] Run two agents concurrently on one backend. Cancel one while the
   other finishes. Check that replies, sessions, and process cleanup stay
   independent.
-- [x] Terminate the host at each boundary below and reopen both stores.
-  Check delivery state and count prompts before and after recovery.
+- [x] Verify recovery after binding and after prompt submission.
+- [ ] Terminate the host on either side of the direct reply commit.
+  Reopen both stores and check delivery state and prompt counts.
 
 | Interruption | Expected result |
 | --- | --- |
 | Binding saved, prompt not yet sent | Hold the claimed input and verify the binding before retry |
 | Prompt sent, result unknown | Hold for reconciliation without automatic replay |
-| Reply prepared | Recover delivery without another prompt |
-| Input acknowledged | No further execution or delivery |
+| External reply written before commit | Hold the input with no visible reply |
+| Reply or silent acknowledgment committed | Recover the result without another prompt |
 
 ## Live checks for each adapter
 
-Use an isolated workspace and synthetic input. Send a random label through
-the entry actor, then ask for it in a second turn. Verify the child process
+Use an isolated workspace and synthetic input. Send a random label directly
+to the agent, then ask for it in a second turn. Verify the child process
 changed, the conversation stayed the same, and the reply contains the
 label. Request `silent` and check that the mailbox drains without a reply.
 Cancel an active turn and verify the child exits. Record any unavailable
 check separately from passing tests.
 
-The implemented adapters passed these checks using Codex CLI 0.180.0,
+Previous adapter checks used Codex CLI 0.180.0,
 Pi 1.10.0, and Antigravity 1.5.31 with Claude Sonnet 5.5. The crash tests
 use simulated providers to reproduce the same failure points offline.
 

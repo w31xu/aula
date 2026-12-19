@@ -1,0 +1,211 @@
+# Server
+
+One foreground server owns each Aula installation. It runs the
+[actor runtime](actor-runtime.md) and [agent backends](agent.md).
+Each agent is one actor. Each external request is one message. The
+runtime stores the reply on that message's delivery when it completes.
+
+The commands below describe the planned server. See
+[Development](../development.md) for available commands and the
+[implementation plan](../plans/server.md) for progress.
+
+## Running Aula
+
+Prepare the [configuration](configuration.md) and run `npm start` in the
+project directory. In another terminal, create an agent and send a request.
+
+```sh
+aula create reviewer --backend codex --workspace ~/projects/aula \
+  --instructions "Review changes and report defects."
+aula list --all
+aula inspect reviewer
+aula send reviewer "Review the latest commit"
+```
+
+To select another installation, use `npm start -- --home PATH` and pass the
+same `--home PATH` to the CLI. Clients resolve the socket path without
+loading settings or starting a server. Help and the
+[configuration check](configuration.md#offline-check) work offline.
+
+Every CLI command prints its own help when invoked without arguments,
+with `-h`, or with `--help`. Include commands, options, and defaults.
+Prefer long options such as `--home PATH` or `--home=PATH`. Reserve short
+options for familiar conventions like `-h`. Use `--` to end option parsing.
+
+Write help and results to stdout and diagnostics to stderr. Exit with
+0 for success, 1 for an operational failure, and 2 for invalid arguments.
+
+## Agents and conversations
+
+The CLI selects agents by name only. Even a UUID-shaped name is a name.
+For an existing agent, look up its permanent actor ID once through
+`GET /agents`. Keep that ID for the entire operation, including reconnects.
+A new command using a reused name selects the new agent.
+
+| Command | Effect |
+| --- | --- |
+| `create NAME --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
+| `list --all` | Show current names, backends, and actor states. |
+| `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
+| `stop NAME` | Wait for the active turn and preserve queued inputs. |
+| `start NAME` | Resume a stopped or failed agent with its existing conversation. |
+| `reset NAME` | Start a fresh conversation with the same identity, files, and unattempted inputs. |
+| `remove NAME` | Retire the agent and release its name. Keep history and session bindings. |
+
+Read lifecycle state from the runtime. Serialize management and recovery
+decisions per agent and reject new submissions during a change. Require
+an empty mailbox before retirement.
+
+### Resetting a conversation
+
+For `reset NAME`, the CLI reads the current local session ID from
+`GET /agents/:id` and sends it as `expectedSessionId`. The server checks
+it inside the serialized operation, before stopping the actor. Reject a
+missing value with HTTP 400 and a mismatch with HTTP 409. Neither changes
+the actor or its binding. On a match, follow the
+[session replacement rules](agent.md#managing-conversations).
+
+If the response is lost, inspect the original actor by ID. A changed
+session ID means a replacement occurred. If the new session is stopped,
+use `start` to resume it. Any retry must keep both original IDs. Never
+refresh the precondition automatically. Running `reset NAME` again is a
+new request and can replace the conversation again.
+
+## Requests
+
+```sh
+request_id=$(aula send reviewer "Review the latest commit" --detach)
+aula show "$request_id"
+aula show --agent reviewer --limit 5
+```
+
+For operator requests, the CLI generates a request ID or accepts
+`--id REQUEST_ID`. Print it to
+stderr before submission. This ID identifies the external send. The runtime
+assigns a separate message ID for delivery and recovery.
+
+### Acceptance
+
+Check existing receipts before admission. The same request ID, actor ID,
+and content return the original receipt even after retirement. A different
+target or content is a conflict.
+
+For a new request, require a published agent with no management operation
+in progress. Call `runtime.send` directly without yielding. The runtime
+checks actor state and mailbox capacity and commits the input and receipt
+together. Client disconnects and Ctrl-C never cancel accepted work.
+
+### Results
+
+`send` waits for completion and prints the reply. Silent completion leaves
+stdout empty. With `--detach`, print the request ID to stdout after
+acceptance and exit.
+
+Use `show REQUEST_ID` to retrieve the request, status, and any committed
+reply, even after removal. An unknown ID returns HTTP 404. After a
+disconnect, check this ID before retrying. Never retry by resolving a
+name again. A retry requires the original target ID, request ID, and content.
+
+`show --agent NAME` lists request IDs, submission times, and statuses.
+Select external requests for the current actor in descending mailbox
+sequence before applying `--limit` (default 10, range 1–100).
+
+Read the request with `runtime.request(requestId)`. Derive the first
+matching status from the delivery and current mailbox in one synchronous
+read. Store no separate request state.
+
+| Status | Condition |
+| --- | --- |
+| `completed` | The delivery committed with a reply or no output. |
+| `discarded` | An operator discarded the input. |
+| `running` | A live turn owns this delivery. |
+| `blocked` | A held head or disabled actor prevents progress. |
+| `pending` | The input is waiting its turn. |
+
+Poll only while pending or running. Report discarded or blocked work as
+an error. Include the blocking head and reason when known.
+
+## Recovering held work
+
+```sh
+aula doctor held --agent reviewer
+aula doctor resolve 972b4b19-099b-4724-9e0d-01cd207398b0 retry --revision 3
+```
+
+Use `doctor held --all` for all agents. Read `listUnresolved()` to show the
+agent, message ID, revision, attempt, state, reason, input, committed
+operations, saved output, and valid decisions. Live turns are excluded.
+
+An earlier input can block a later request. Review external effects and
+pass the held message ID and observed revision to
+[`resolve`](actor-runtime.md#resolve-a-held-delivery). For a direct request,
+`retry` queues another attempt, `discard` abandons the input, and `complete` confirms
+success without a reply. Use `complete` only when no reply is required.
+Only prepared actor-to-actor sends can be reapplied.
+
+Read back the outcome before reporting success. Refresh `doctor held` after
+a conflict or disconnect. Never repeat a decision automatically or
+implicitly start a stopped agent.
+
+## Persistence and recovery
+
+The server owns one exclusive SQLite connection to `db/aula.db`. It lends
+the connection to the runtime and binding store. Each module accesses only
+its own tables in short synchronous transactions. The CLI and provider
+processes never open the database.
+
+| Owner | Records |
+| --- | --- |
+| Server | Names, immutable definitions, actor IDs, and retirement decisions |
+| Actor runtime | Actors, messages, deliveries with replies, and operation receipts |
+| Agent backends | Session bindings |
+
+### Creation and retirement
+
+Reserve a unique name and save the definition under a fresh creation ID.
+Use that ID as the spawn key. Save the actor ID and provision its binding
+before publishing the agent. Repeat interrupted creation with the same
+key. The first turn opens the provider conversation. A missing binding on
+a published agent is a recovery error.
+
+Record retirement before stopping the actor. Release the name after it
+stops. Retain the retired definition and actor ID for historical requests.
+
+### Startup and shutdown
+
+1. Load the [configuration snapshot](configuration.md#startup-and-agent-creation)
+   once and acquire exclusive database ownership. Remove a stale socket
+   only after confirming it has no listener. Preserve other files.
+2. Open the runtime with dispatch deferred. Register a versioned factory
+   that loads the definition by actor ID and calls `createAgentBehavior`.
+3. Finish interrupted creations and retirements, verify published bindings,
+   and preserve stopped and failed actors. Pending work must stay idle
+   even if recovery yields to the event loop.
+4. Once recovery succeeds and the socket is listening, enable dispatch
+   and admit clients. On startup failure, release acquired resources
+   without running a handler. Standalone runtimes dispatch by default.
+
+On SIGINT or SIGTERM, stop admission, wait for management operations, and
+await runtime shutdown. Leave pending work on disk. Release the socket
+before closing the connection so a new owner cannot lose its socket.
+On a fatal storage failure, stop serving and report the failure.
+
+## Local protocol
+
+Use HTTP with JSON over an owner-only Unix socket at `<home>/aula.sock`.
+Keep the home directory private. All clients share the same authority.
+Bound request sizes and exclude prompts, replies, and raw provider errors
+from logs.
+
+| CLI | Request |
+| --- | --- |
+| `create` | `POST /agents` with name, backend, optional workspace and instructions |
+| `list`, `inspect` | `GET /agents`, `GET /agents/:id` |
+| `stop`, `start` | `POST /agents/:id/{stop,start}` |
+| `reset` | `POST /agents/:id/reset` with `expectedSessionId` |
+| `remove` | `DELETE /agents/:id` |
+| `send` | `POST /requests` with request ID, agent ID, and content |
+| `show REQUEST_ID` | `GET /requests/:id` |
+| `show --agent NAME` | `GET /requests?agentId=:id&limit=:limit` |
+| `doctor held` | `GET /holds` with optional `agentId` |
+| `doctor resolve` | `POST /holds/:messageId` with revision and decision |

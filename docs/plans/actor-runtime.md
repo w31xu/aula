@@ -38,8 +38,12 @@ Verify A1, B1, A2 with one slot and overlap across actors with two slots.
 Send during a running turn and confirm eventual delivery without concurrent
 turns, nested handler calls, or duplicate claims.
 
-## 3. Final delivery
+## 3. Replies and final delivery
 
+- [ ] Store external replies on the original delivery in the acknowledgment
+  transaction. Look up a request by its external send key, including after
+  restart. Preserve receipts when upgrading older databases.
+- [ ] Route internal replies to the sender as correlated final sends.
 - [x] Prepare the envelope and stable output ID. Apply the send and source
   acknowledgment atomically. Record target refusals on the source.
 - [x] Enforce mailbox capacity for immediate and final sends. Credit a
@@ -82,6 +86,7 @@ after a confirmed but initially uncertain send.
 | After prepare | Apply the saved output unless already rejected |
 | During or after apply | Both the send and acknowledgment commit or neither does |
 | After a recorded rejection | Restarting the target still requires explicit reapply |
+| Before or after external reply commit | A held input without a reply or a completed input with the reply |
 | After acknowledgment | No replay |
 
 Run `npm run format` and `npm run check` for each phase. Run `npm run knip`
