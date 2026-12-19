@@ -60,9 +60,20 @@ function moduleSpecifier(node: ts.Node) {
   return;
 }
 
-export function checkImports(file: string, source: string) {
+export function checkModule(file: string, source: string) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const errors: string[] = [];
+  for (const statement of tree.statements) {
+    if (!ts.isVariableStatement(statement)) {
+      continue;
+    }
+    const flags = statement.declarationList.flags;
+    if (!(flags & (ts.NodeFlags.Const | ts.NodeFlags.Using))) {
+      const { line } = tree.getLineAndCharacterOfPosition(statement.getStart(tree));
+      errors.push(`${file}:${line + 1} Move mutable state out of module scope and into its owner.`);
+    }
+  }
+
   function visit(node: ts.Node) {
     const specifier = moduleSpecifier(node);
     if (specifier && ts.isStringLiteralLike(specifier) && !isAllowed(file, specifier.text, node)) {
@@ -79,7 +90,7 @@ export function checkImports(file: string, source: string) {
 
 if (import.meta.main) {
   const ERRORS = globSync('src/**/*.ts').flatMap((file) =>
-    checkImports(file, readFileSync(file, 'utf8')),
+    checkModule(file, readFileSync(file, 'utf8')),
   );
   if (ERRORS.length > 0) {
     process.stderr.write(`${ERRORS.join('\n')}\n`);

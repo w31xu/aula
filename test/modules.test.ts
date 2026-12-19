@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { checkImports } from '../scripts/check-imports.ts';
+import { checkModule } from '../scripts/check-modules.ts';
 
 test('module boundaries apply to type imports, re-exports and literal dynamic imports', () => {
   const source = `
@@ -14,7 +14,7 @@ test('module boundaries apply to type imports, re-exports and literal dynamic im
    import type {Message} from '../types.ts';
    import {logFailure} from '../../log.ts';
  `;
-  const errors = checkImports('src/actor/storage/inbox.ts', source);
+  const errors = checkModule('src/actor/storage/inbox.ts', source);
   assert.equal(errors.length, 6);
   assert.match(errors[0] ?? '', /src\/actor\/storage\/inbox.ts:2.*agent\/types.ts/);
 });
@@ -39,7 +39,7 @@ test('keep CLI, server and agent dependencies pointing in the intended direction
     ['actor/types.ts', '../protocol.ts'],
     ['actor/runtime.ts', '../../test/actor/runtime.test.ts'],
   ] as const) {
-    assert.equal(checkImports(`src/${file}`, `import '${path}';`).length, 1, `${file} -> ${path}`);
+    assert.equal(checkModule(`src/${file}`, `import '${path}';`).length, 1, `${file} -> ${path}`);
   }
   for (const [file, path] of [
     ['cli/client.ts', '../protocol.ts'],
@@ -49,7 +49,7 @@ test('keep CLI, server and agent dependencies pointing in the intended direction
     ['server/registry.ts', '../agent/backends/pi.ts'],
     ['main.ts', './server/server.ts'],
   ] as const) {
-    assert.deepEqual(checkImports(`src/${file}`, `import '${path}';`), [], `${file} -> ${path}`);
+    assert.deepEqual(checkModule(`src/${file}`, `import '${path}';`), [], `${file} -> ${path}`);
   }
 });
 
@@ -60,11 +60,29 @@ test('the protocol only references local modules through types', () => {
     export type { Message } from './actor/types.ts';
     type Runtime = typeof import('./actor/runtime.ts');
   `;
-  assert.deepEqual(checkImports(file, types), []);
+  assert.deepEqual(checkModule(file, types), []);
   const values = `
     import { createRuntime } from './actor/runtime.ts';
     export * from './config.ts';
     const runtime = import('./actor/runtime.ts');
   `;
-  assert.equal(checkImports(file, values).length, 3);
+  assert.equal(checkModule(file, values).length, 3);
+});
+
+test('module constants and function-local state are allowed, shared mutable bindings are rejected', () => {
+  const errors = checkModule(
+    'src/server/example.ts',
+    `
+    const LIMIT = 10;
+    export let active = 0;
+    var cache = new Map();
+    function createCounter() {
+      let count = 0;
+      return () => ++count;
+    }
+  `,
+  );
+  assert.equal(errors.length, 2);
+  assert.match(errors[0] ?? '', /example\.ts:3.*module scope/u);
+  assert.match(errors[1] ?? '', /example\.ts:4.*module scope/u);
 });

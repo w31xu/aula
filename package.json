@@ -13,7 +13,7 @@
     "start": "node src/main.ts",
     "dev": "node --watch src/main.ts",
     "format": "biome check --write --linter-enabled=false .",
-    "lint": "biome check . --error-on-warnings && node scripts/check-config.ts && node scripts/check-imports.ts",
+    "lint": "biome check . --error-on-warnings && node scripts/check-config.ts && node scripts/check-modules.ts",
     "typecheck": "tsc --noEmit",
     "verify": "npm run lint && npm run typecheck",
     "test": "vitest run",

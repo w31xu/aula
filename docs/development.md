@@ -52,10 +52,14 @@ Shared utilities cover diagnostics, configuration, request IDs and turn
 identity. Only actors, agents and the server may import `node:sqlite`.
 Use `import type` or `export type` for local declarations in the protocol.
 New modules can import their own files. Register cross-module dependencies
-in the import check. Use relative paths ending in `.ts` for local imports. The
-[import check](../scripts/check-imports.ts) covers `src/`, including
+in the [module check](../scripts/check-modules.ts). Use relative paths
+ending in `.ts` for local imports. The check covers `src/`, including
 type imports, re-exports and literal dynamic imports.
 Review whether each dependency belongs there even when lint permits it.
+
+The same check rejects top-level `let` and `var` declarations in `src/`.
+Keep fixed definitions at module scope. Create mutable state inside the
+instance that owns it so separate instances cannot affect each other.
 
 ## npm scripts
 
