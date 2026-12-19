@@ -13,7 +13,13 @@ export class HttpError extends Error {
 }
 
 export type Input = Record<string, unknown>;
-export type HttpRequest = { method: string; url: URL; body: Input; signal: AbortSignal };
+export type HttpRequest = {
+  method: string;
+  url: URL;
+  body: Input;
+  signal: AbortSignal;
+  turn?: string | undefined;
+};
 
 export function text(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || !value.isWellFormed() || value.includes('\0')) {
@@ -67,6 +73,7 @@ async function readRequest(req: IncomingMessage, signal: AbortSignal): Promise<H
   }
   return {
     signal,
+    turn: req.headers['x-aula-turn']?.toString(),
     method: req.method ?? '',
     url: new URL(`http://localhost${req.url}`),
     body: await readBody(req),

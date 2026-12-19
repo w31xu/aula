@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { turnEnvironment } from '../../turn.ts';
 import type { createBindings } from '../bindings.ts';
 import { validateResult } from '../result.ts';
 import type { RunInput } from '../types.ts';
@@ -14,6 +15,9 @@ const FORMAT =
   'Return exactly one JSON object, without Markdown. Use {"type":"reply","content":"your answer"} or {"type":"silent"} if no reply is needed.';
 
 export function format(input: RunInput) {
+  if (input.canDelegate === true) {
+    return `${FORMAT} To delegate, run aula send NAME CONTENT --id KEY with a stable key. It returns a receipt immediately. Use {"type":"defer"} while waiting for results. Never poll.`;
+  }
   return input.canDefer === true
     ? `${FORMAT} Use {"type":"defer"} only when waiting for another result for this input.`
     : FORMAT;
@@ -58,9 +62,11 @@ function parse(line: string) {
   }
 }
 
-function connect(options: Options, command: string, args: string[]) {
+function connect(options: Options, command: string, args: string[], turn: RunInput['turn']) {
   const child = spawn(options.executable ?? command, args, {
     cwd: options.workspace,
+    // biome-ignore lint/style/noRestrictedGlobals: Child processes inherit PATH and provider settings alongside turn identity.
+    ...(turn ? { env: { ...process.env, ...turnEnvironment(turn) } } : {}),
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
@@ -107,7 +113,7 @@ export async function runProcess(
     options,
   } = request;
   signal.throwIfAborted();
-  const child = connect(options, command, args);
+  const child = connect(options, command, args, request.input.turn);
   // Allow the protocol to report a final outcome before terminating an unresponsive child.
   let timer: NodeJS.Timeout | undefined;
   function abort() {

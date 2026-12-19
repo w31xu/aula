@@ -7,8 +7,8 @@ runtime stores the reply on that message's delivery when it completes.
 
 See [Development](../development.md) for setup and local CLI usage.
 
-The [collaboration proposal](collaboration.md#roles-and-links) introduces
-roles and limits external requests to bots. Operators retain management
+The [role rules](collaboration.md#roles-and-links) limit external requests
+to bots. Operators retain management
 and recovery access to workers. The examples below use the current CLI.
 
 ## Running Aula
@@ -51,7 +51,7 @@ A new command using a reused name selects the new agent.
 | `link WORKER --to BOT` | Link a worker to one bot. |
 | `unlink WORKER` | Clear a link while preserving the session. |
 | `list --all` | Show names, roles, backends, actor states, and failure reasons. |
-| `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
+| `inspect NAME` | Show the definition, links, agent and session IDs, state, failure reason, and both capacity counts. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
 | `start NAME` | Enable a stopped or failed agent and schedule eligible work. |
 | `reset NAME` | Start a fresh conversation with the same identity, files, and unattempted inputs. |
@@ -59,7 +59,9 @@ A new command using a reused name selects the new agent.
 
 Read lifecycle state from the runtime. Serialize management and recovery
 decisions per agent and reject new submissions during a change. Require
-an empty mailbox before retirement.
+an empty mailbox before retirement. Outstanding results and deferred
+inputs prevent both reset and retirement. A worker with an open request
+must finish it before unlinking.
 
 ### Using a Codex thread outside Aula
 
@@ -206,9 +208,9 @@ processes never open the database.
 
 | Owner | Records |
 | --- | --- |
-| Server | Names, immutable definitions, actor IDs, and retirement decisions |
+| Server | Names, immutable definitions, worker links, actor IDs, and retirement decisions |
 | Actor runtime | Actors, messages, deliveries with replies, and operation receipts |
-| Agent binding store | Current session IDs and provider references |
+| Agent binding store | Current session IDs, instruction snapshots and provider references |
 
 ### Creation and retirement
 
@@ -255,9 +257,18 @@ Keep the home directory private. All clients share the same authority.
 Limit JSON request bodies to 512 KiB. Exclude prompts, replies, and raw
 provider errors from logs.
 
+The CLI forwards [turn identity](collaboration.md#sending-from-a-turn)
+as `X-Aula-Turn`, the compact JSON array `[agentId,messageId,attempt]`.
+The server accepts only a live, delegating bot's name lookup
+(`GET /agents?name=NAME`) and `POST /requests` with this header. A turn
+send uses the `requestId` field as a per-input operation key. The receipt
+contains the message ID used to correlate the result.
+The header identifies the caller in a trusted installation. Anyone with
+socket access can omit it.
+
 | CLI | Request |
 | --- | --- |
-| `create` | `POST /agents` with name, backend, optional workspace and instructions |
+| `create` | `POST /agents` with name, role, backend and optional workspace, instructions and `botId` |
 | `list`, `inspect` | `GET /agents`, `GET /agents/:id` |
 | `stop`, `start` | `POST /agents/:id/{stop,start}` |
 | `reset` | `POST /agents/:id/reset` with `expectedSessionId` |

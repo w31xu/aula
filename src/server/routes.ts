@@ -4,6 +4,7 @@ import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import { type createRegistry, sessionDetails } from './registry.ts';
 import { requests } from './requests.ts';
+import { turnRoute } from './turns.ts';
 import type { createWaiters } from './wait.ts';
 
 type Registry = ReturnType<typeof createRegistry>;
@@ -115,8 +116,12 @@ export function routes(
       throw new HttpError(403, 'Workers only accept requests from their linked bot');
     }
   });
+  const send = turnRoute(registry, runtime, admit);
   const diagnose = holds(runtime, registry.agents, manage);
   function route(input: HttpRequest) {
+    if (input.turn !== undefined) {
+      return send(input, input.turn);
+    }
     const resource = input.url.pathname.split('/')[1];
     if (resource === 'holds') {
       return diagnose(input);

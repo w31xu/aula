@@ -28,11 +28,15 @@ type Message = Readonly<
     sender: ActorRef | null;
     createdAt: number;
     causationId?: string;
+    localInputId?: string;
+    originalContent?: string;
+    outcome?: 'reply' | 'silent' | 'discarded';
   }
 >;
 
 type ActorContext = Readonly<{
   self: ActorRef;
+  attempt:number;
   signal: AbortSignal;
   request: (operationKey: string, message: Outgoing) => Receipt;
   send: (operationKey: string, message: Outgoing) => Receipt;
@@ -82,7 +86,7 @@ can repeat an effect.
 
 Require well-formed Unicode for behavior keys, content, and reply references.
 For a new immediate send, copy the envelope and reject blank or oversized content,
-unknown or disabled targets, and mailboxes at their unfinished-delivery limit.
+unknown or disabled targets, and mailboxes at their ordinary input limit.
 Never wait for capacity. In one transaction, store the message, pending
 delivery, operation identity, and receipt. Assign a unique message ID,
 creation time, and increasing sequence per receiver.
@@ -92,16 +96,17 @@ External input has a null sender. The caller can identify a different
 request being answered with `inReplyTo`. Deliver a frozen copy, including
 nested references.
 
-The [collaboration proposal](collaboration.md#reserving-room-for-results)
-uses `context.request` for agent requests. It reserves space at the sender
+`context.request` accepts a [collaboration request](collaboration.md#reserving-room-for-results).
+It reserves space at the sender
 for the eventual result while preserving FIFO order. A reserved result
-can enter a stopped or failed actor's mailbox. See the proposed
+can enter a stopped or failed actor's mailbox. See the
 [completion rules](collaboration.md#completion-and-recovery) for atomic
 result delivery and late arrivals.
 
 ### Dispatch
 
-The head is the earliest unfinished delivery by sequence. Only a `pending`
+The head is the earliest pending, processing, or prepared delivery by
+sequence. Deferred inputs stay outside the queue. Only a `pending`
 head is eligible. An older `processing` or `prepared` delivery blocks every
 later message, including after a restart.
 
@@ -142,8 +147,10 @@ exceeds the message size limit, counts as handler failure.
 - A void return acknowledges the input without output.
 - A reply to external input commits the reply text and acknowledgment
   in one update to the delivery. It creates no message or mailbox work.
-- A reply to another actor becomes a final send to the sender. The input
-  ID supplies both `inReplyTo` and `causationId`.
+- Completing a collaboration request commits a reserved result even
+  for a silent outcome. It skips prepare and apply.
+- A reply to an ordinary actor message becomes a final send to the sender.
+  The input ID supplies both `inReplyTo` and `causationId`.
 
 The host can call `runtime.request(requestId)` to read the original external
 message, delivery status, and reply. An unknown send returns `undefined`.

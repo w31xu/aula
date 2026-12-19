@@ -11,6 +11,7 @@ import { createBindings } from '../agent/bindings.ts';
 import { type loadConfig, resolveAgentConfig } from '../config.ts';
 import { HttpError, type Input, text } from './http.ts';
 import { createLinks } from './links.ts';
+import { createTurns } from './turns.ts';
 import { initializeBot, readSoul } from './workspace.ts';
 
 type Settings = Pick<ReturnType<typeof loadConfig>, 'paths' | 'values'>;
@@ -88,12 +89,14 @@ function agentFactory(
   agents: ReturnType<typeof records>,
   bindings: ReturnType<typeof createBindings>,
   getRuntime: () => Runtime | undefined,
+  turns: ReturnType<typeof createTurns>,
 ): BehaviorFactory {
   return (self) => {
-    const guard = getRuntime()?.guardStorage;
-    if (!guard) {
+    const runtime = getRuntime();
+    if (!runtime) {
       throw new Error('Runtime not initialized');
     }
+    const guard = runtime.guardStorage;
     const get = guard(agents.get, (id) => [id]);
     const agent = get(self.id);
     const { backend, model, workspace } = agent;
@@ -102,7 +105,7 @@ function agentFactory(
     if (!adapter) {
       throw new Error('Unknown backend');
     }
-    return createAgentBehavior({
+    const behavior = createAgentBehavior({
       canDefer: agent.role === 'bot',
       instructions,
       backend: {
@@ -116,11 +119,13 @@ function agentFactory(
               : instructions;
           return adapter({ model, workspace, bindings: store }).run({
             ...input,
+            ...turns.input(self.id),
             instructions: prompt,
           });
         },
       },
     })(self);
+    return turns.wrap(behavior, agent);
   };
 }
 
@@ -128,11 +133,13 @@ export function createRegistry(
   db: DatabaseSync,
   { values, paths }: Settings,
   getRuntime: () => Runtime | undefined,
+  verified: ReadonlySet<string>,
 ) {
   const agents = records(db, paths.home);
   const links = createLinks(db, agents.get);
   const bindings = createBindings(db);
-  const factory = agentFactory(agents, bindings, getRuntime);
+  const turns = createTurns(paths.home, verified);
+  const factory = agentFactory(agents, bindings, getRuntime, turns);
   function publish(runtime: Runtime, key: string) {
     const { id } = runtime.spawn(key, KEY);
     if (agents.role(key) === 'bot') {
@@ -183,5 +190,5 @@ export function createRegistry(
       ),
     );
   }
-  return { behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings, links };
+  return { turns, behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings, links };
 }

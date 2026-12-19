@@ -35,7 +35,7 @@ function accept<T extends ActorRef>(
   });
 }
 
-function identity(kind: string, key: string, input?: Message) {
+function identity(kind: string, key: string, input?: Pick<Message, 'id'>) {
   return JSON.stringify(input ? ['internal', input.id, kind, key] : ['external', kind, key]);
 }
 
@@ -155,5 +155,9 @@ function queries(db: DatabaseSync) {
         attempt: Number(row.attempt),
       }));
   }
-  return { request, recent, dependencies };
+  function hasRequest(inputId: string, key: string) {
+    const op = identity('request', key, { id: inputId });
+    return Boolean(db.prepare('SELECT 1 FROM operations WHERE identity=?').get(op));
+  }
+  return { request, recent, dependencies, hasRequest };
 }

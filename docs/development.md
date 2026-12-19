@@ -39,3 +39,26 @@ diagnostic output. The offline check requires no running services.
 | `npm run coverage` | Run tests and enforce 90% line, 85% branch and 90% function coverage across `src/`, including unloaded files. |
 | `npm run check` | Run verification and coverage. |
 | `npm run knip` | Find unused files, exports and dependencies. |
+
+## Backend verification
+
+Bot-initiated sends are disabled for all three default adapters. Operators
+can still create agents, link workers, and talk to bots. A linked worker
+needs a send-capable bot to receive work.
+
+A local probe used a temporary nondefault home and a test
+Unix socket. Each provider was asked to launch a harmless command that
+checked the home and three turn identifiers before sending a test ID.
+Neither a new session nor a resumed session reached the socket.
+
+| Backend | Permissions | Local result |
+| --- | --- | --- |
+| Codex 0.180.0 | Read-only sandbox, approvals disabled | Both attempts reported `EPERM`. |
+| Pi 1.10.0 | `--no-tools` | No shell tool in either session. |
+| Antigravity 1.5.31 | `--sandbox` | Invalid JSON on the first attempt, permission denied on resume. |
+
+Before enabling a backend, repeat both probes with its normal permissions
+and verify the IDs at the intended socket. The automated suite runs the
+real CLI from a local provider fixture with sending enabled only in the
+test server. It exercises delegation, recovery, and access rules without
+provider credentials.

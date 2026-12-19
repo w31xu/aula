@@ -1,7 +1,8 @@
 # Agent collaboration
 
-This proposal extends the current [agent](agent.md) and [server](server.md)
-contracts. The CLI examples describe the proposed behavior.
+This design extends the [agent](agent.md) and [server](server.md) contracts.
+Bot-initiated sends require a [verified backend](../development.md#backend-verification).
+The default adapters currently support direct conversations only.
 
 A bot can ask another agent for help, release its turn, and answer the
 original request later. A result arrives as a message in the bot's
@@ -130,7 +131,8 @@ role and link for new sends and uses the live [actor context](actor-runtime.md#a
 
 The server passes the resolved installation home and the turn's
 `agentId`, `messageId`, and `attempt` through the backend process environment
-to the CLI. Use that home for every call, including name lookup. Reject a
+to the CLI as `AULA_TURN_HOME`, `AULA_AGENT_ID`, `AULA_MESSAGE_ID`, and
+`AULA_ATTEMPT`. Use that home for every call, including name lookup. Reject a
 conflicting `--home` before connecting. Match the three identifiers to a
 live turn in that installation. The match expires when the handler
 settles. A retry gets a new attempt number.

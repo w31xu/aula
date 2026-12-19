@@ -14,7 +14,7 @@ const HELP = new Map([
   ],
   [
     'send',
-    'NAME CONTENT [--id REQUEST_ID] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.',
+    'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.
   ],
   [
     'show',

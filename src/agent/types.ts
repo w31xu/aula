@@ -1,8 +1,11 @@
 import type { Message, Reply } from '../actor/types.ts';
+import type { Turn } from '../turn.ts';
 
 export type RunInput = Readonly<{
   agentId: string;
   canDefer?: boolean;
+  canDelegate?: boolean;
+  turn?: Turn;
   instructions: string;
   message: Message;
   signal: AbortSignal;

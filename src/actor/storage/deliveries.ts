@@ -39,6 +39,7 @@ export function createDeliveries(db: DatabaseSync) {
     UPDATE deliveries SET status = 'processing', attempt = attempt + 1, revision = revision + 1
     WHERE message_id = ? AND status = 'pending'
       AND EXISTS (SELECT 1 FROM actors WHERE id = deliveries.actor_id AND status = 'enabled')
+    RETURNING attempt
   `);
   function pending(actorId: string) {
     const delivery = head.get(actorId);
@@ -61,7 +62,8 @@ export function createDeliveries(db: DatabaseSync) {
         .map((row) => String(row.actor_id));
     },
     claim(id: string) {
-      return transact(db, () => claim.run(id).changes === 1);
+      const row = transact(db, () => claim.get(id));
+      return row ? Number(row.attempt) : undefined;
     },
     hold(message: Message, reason: string) {
       transact(db, () =>

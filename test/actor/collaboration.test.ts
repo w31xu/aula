@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,10 +104,12 @@ for (const DECISION of ['complete', 'discard'] as const) {
 
 test('defer frees the ordinary slot, keeps FIFO and retries only the held result', async (t) => {
   const seen: string[] = [];
+  const attempts: number[] = [];
   const gate = Promise.withResolvers<void>();
   let calls = 0;
   const { r, start } = setup(t, {
     bot: () => async (m, ctx) => {
+      attempts.push(ctx.attempt);
       seen.push(m.content);
       if (m.outcome) {
         assert.throws(() => ctx.request('more', { receiver: worker, content: 'more' }), /capacity/);
@@ -149,6 +152,7 @@ test('defer frees the ordinary slot, keeps FIFO and retries only the held result
   assert.equal(next.request('two')?.reply, null);
   assert.equal(next.inspect(bot.id).outstanding, 0);
   assert.equal(calls, 1);
+  assert.deepEqual(attempts, [1, 1, 1, 2]);
 });
 
 test('reverse results and follow-up requests keep the original local input', async (t) => {
@@ -255,3 +259,43 @@ test('one result can defer for a queued sibling, excluding the result being cons
   assert.equal(r.request('a')?.reply, 'first second');
   assert.equal(r.inspect(bot.id).outstanding, 0);
 });
+
+for (const BOUNDARY of ['processing', 'deferred', 'completed']) {
+  test(`recover a collaboration interrupted at ${BOUNDARY} before notification`, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'aula-interrupt-'));
+    const database = join(dir, 'runtime.db');
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const exit = spawnSync(process.execPath, ['test/actor/interrupt.ts', database, BOUNDARY], {
+      timeout: 4000,
+      encoding: 'utf8',
+    });
+    assert.equal(exit.signal, 'SIGKILL', exit.stderr);
+    const calls: string[] = [];
+    const behavior: BehaviorFactory = () => async (m) => {
+      calls.push(m.content);
+      return { type: 'reply', content: 'answer' };
+    };
+    const runtime = createRuntime({ database, behaviors: { bot: behavior, worker: behavior } });
+    t.after(() => runtime.shutdown());
+    const input = runtime.request('input');
+    assert.ok(input);
+    assert.equal(input.status, BOUNDARY);
+    const id = input.message.receiver.id;
+    assert.equal(runtime.inspect(id).outstanding, Number(BOUNDARY !== 'completed'));
+    if (BOUNDARY === 'processing') {
+      const [held] = runtime.listUnresolved();
+      assert.ok(held);
+      await runtime.stop(id);
+      runtime.resolve(held.message.id, held.revision, 'discard');
+      await until(() => runtime.inspect(id).outstanding === 0);
+      assert.equal(runtime.request('input')?.status, 'discarded');
+      assert.deepEqual(calls, ['work']);
+      return;
+    }
+    await until(() => runtime.request('input')?.status === 'completed');
+    await tick();
+    assert.equal(runtime.request('input')?.reply, 'answer');
+    assert.deepEqual(calls, BOUNDARY === 'completed' ? [] : ['work', 'answer']);
+    assert.equal(runtime.inspect(id).outstanding, 0);
+  });
+}

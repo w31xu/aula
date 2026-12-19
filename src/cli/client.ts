@@ -1,6 +1,8 @@
 import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
 import type { AgentSummary } from '../protocol.ts';
+import { turnHeader } from '../turn.ts';
+import { callingTurn } from './turn.ts';
 
 export class ClientError extends Error {
   override readonly name: string = 'ClientError';
@@ -22,13 +24,17 @@ export function call<T = unknown>(
   body?: unknown,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    const turn = callingTurn(home);
     const req = request(
       {
-        socketPath: resolvePaths(home).socket,
+        socketPath: resolvePaths(turn?.home ?? home).socket,
         path,
         method,
         agent: false,
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          ...(turn ? { 'x-aula-turn': turnHeader(turn) } : {}),
+          'content-type': 'application/json',
+        },
       },
       (res) => {
         let data = '';
@@ -57,7 +63,8 @@ export function call<T = unknown>(
 }
 
 export async function identify(home: string | undefined, name: string) {
-  const agents = await call<AgentSummary[]>(home, '/agents');
+  const path = callingTurn(home) ? `/agents?name=${encodeURIComponent(name)}` : '/agents';
+  const agents = await call<Pick<AgentSummary, 'id' | 'name'>[]>(home, path);
   const agent = agents.find((item) => item.name === name);
   if (agent === undefined) {
     throw new ClientError('Unknown agent');

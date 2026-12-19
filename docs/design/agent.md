@@ -41,14 +41,15 @@ while keeping each agent's execution state separate.
 
 ## Processing a message
 
-The host sends requests, scheduled checks, and external events directly
-to the same agent mailbox. The runtime routes replies according to the
+Operators send requests to bots. A worker accepts requests from its
+linked bot. The runtime routes replies according to the
 sender.
 
 After the runtime claims the message, the behavior calls `run` once with
 the actor ID, registered instructions, original message, and cancellation
 signal. The backend can take multiple steps within the turn. It receives
-no actor context and cannot choose the reply recipient.
+turn identifiers for CLI calls. The server retains the live actor context
+and controls the reply recipient.
 
 ```typescript
 type RunInput = Readonly<{
@@ -56,6 +57,9 @@ type RunInput = Readonly<{
   instructions: string;
   message: Message;
   signal: AbortSignal;
+  canDefer?: boolean;
+  canDelegate?: boolean;
+  turn?: Readonly<{ home: string; agentId: string; messageId: string; attempt: number }>;
 }>;
 
 type RunResult =
@@ -80,8 +84,9 @@ leaves external effects uncertain.
 
 The [runtime](actor-runtime.md#complete) stores an external reply with
 the acknowledgment. The host reads it by request ID, including after a
-restart. For an actor sender, the runtime sends a correlated message.
-A refused internal reply can be reapplied without repeating the turn.
+restart. A collaboration request uses its reserved slot to return one
+correlated result in the same transaction. Only ordinary actor sends
+use the separate prepare and apply steps.
 
 An exception, invalid result, or crash before the result commits can
 leave a processing input held for review. Use `message.id` to find the delivery.

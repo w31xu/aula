@@ -23,6 +23,7 @@ type RuntimeOptions = {
 function createContext(
   input: Message,
   inbox: ReturnType<typeof openStorage>['inbox'],
+  attempt: number,
   timeout?: number,
 ) {
   const controller = new AbortController();
@@ -40,6 +41,7 @@ function createContext(
   }
   const context: ActorContext = {
     self: input.receiver,
+    attempt,
     signal: controller.signal,
     request(key, message) {
       check();
@@ -151,10 +153,14 @@ function createRunner(
     }
     const { message, behaviorKey } = head;
     const behavior = acquire(message, behaviorKey);
-    if (!behavior || !deliveries.claim(message)) {
+    if (!behavior) {
       return;
     }
-    const turn = createContext(message, inbox, timeout);
+    const attempt = deliveries.claim(message);
+    if (attempt === undefined) {
+      return;
+    }
+    const turn = createContext(message, inbox, attempt, timeout);
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     settle(message, result);
   }
@@ -210,9 +216,7 @@ export function createRuntime(options: RuntimeOptions) {
     onChange: options.onChange,
   });
 
-  for (const id of storage.candidates) {
-    dispatcher.wake(id);
-  }
+  storage.candidates.forEach(dispatcher.wake);
 
   return {
     activate: dispatcher.activate,
@@ -221,6 +225,7 @@ export function createRuntime(options: RuntimeOptions) {
     failStorage: storage.fail,
     inspect: createInspector(storage),
     request: storage.request,
+    hasRequest: storage.hasRequest,
     dependencies: storage.dependencies,
     recent: storage.recent,
     listUnresolved: storage.listUnresolved,

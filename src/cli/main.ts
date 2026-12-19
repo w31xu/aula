@@ -8,6 +8,7 @@ import { resetGuidance } from './guidance.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
 import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
+import { callingTurn } from './turn.ts';
 
 async function changeLink({ command, values: { home, to } }: Args, name: string) {
   if (command === 'link' && !to) {
@@ -105,6 +106,9 @@ async function main() {
   if (input.showHelp) {
     usage(input.command);
     return;
+  }
+  if (callingTurn(input.values.home) && input.command !== 'send') {
+    throw new ClientError('Only send is available during a turn');
   }
   if (input.command === 'send') {
     await send(input);

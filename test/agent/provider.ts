@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -82,13 +83,71 @@ async function codex({ id, method, params }: Record<string, unknown>) {
     complete(prompt === 'cancel' ? 'interrupted' : 'completed');
   }
 }
+function cli(...args: string[]) {
+  return spawnSync('aula', args, { encoding: 'utf8', timeout: 2000 });
+}
+
+async function retrySend() {
+  const sent = cli('send', 'bob', 'hello', '--id', 'same');
+  assert.equal(sent.status, 0, sent.stderr);
+  if (process.env.AULA_ATTEMPT === '1') {
+    writeFileSync('receipt', sent.stdout);
+    process.exit(1);
+  }
+  assert.equal(sent.stdout, readFileSync('receipt', 'utf8'));
+  writeFileSync('retried', '');
+  await pause();
+  return { type: 'defer' };
+}
+
+async function collaboration() {
+  if (prompt === 'unverified') {
+    assert.equal(cli('send', 'bob', 'hello').status, 1);
+    return { type: 'reply', content: 'unavailable' };
+  }
+  if (prompt === 'retry send') {
+    return retrySend();
+  }
+  if (prompt === 'delegate') {
+    assert.match(readFileSync('instructions', 'utf8'), /aula send/);
+    assert.equal(cli('stop', 'bob').status, 1);
+    assert.equal(cli('send', 'reviewer', 'wrong').status, 1);
+    const other = readFileSync('other', 'utf8');
+    assert.match(cli('send', 'bob', 'wrong', '--home', other).stderr, /conflicts/);
+    const first = cli('send', 'bob', 'delegate review', '--id', 'child');
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(cli('send', 'bob', 'delegate review', '--id', 'child').stdout, first.stdout);
+    assert.equal(cli('send', 'bob', 'other', '--id', 'child').status, 1);
+    return { type: 'defer' };
+  }
+  if (prompt === 'delegate review') {
+    const sent = cli('send', 'reviewer', 'review', '--id', 'work');
+    assert.equal(sent.status, 0, sent.stderr);
+    writeFileSync('sent', sent.stdout);
+    await pause();
+    return { type: 'defer' };
+  }
+  if (prompt === 'review') {
+    assert.equal(cli('send', 'bob', 'bad').status, 1);
+    return { type: 'reply', content: 'reviewed' };
+  }
+  if (prompt.startsWith('{"input":')) {
+    const result = JSON.parse(prompt);
+    const name = result.input === 'delegate' ? 'Alice' : 'Bob';
+    return { type: 'reply', content: `${name}: ${result.content}` };
+  }
+  return;
+}
+
 async function answerCodex() {
   if (prompt === 'paused') {
     await pause();
     prompt = 'hello';
   }
 
-  const result = prompt === 'hello' ? { type: 'reply', content: 'OK' } : { type: 'silent' };
+  const result =
+    (await collaboration()) ??
+    (prompt === 'hello' ? { type: 'reply', content: 'OK' } : { type: 'silent' });
   for (const turnId of ['t', 'other']) {
     const item = {
       type: 'agentMessage',

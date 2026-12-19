@@ -17,14 +17,18 @@ export function installation(t: TestContext) {
   }
   configure();
   const args = ['src/main.ts', '--home', home];
-  async function start() {
-    const child = spawn(process.execPath, args, {
-      env: {
-        ...process.env,
-        // biome-ignore lint/style/useNamingConvention: POSIX executable search path.
-        PATH: `${home}:${process.env.PATH}`,
+  async function start(isVerified = false) {
+    const child = spawn(
+      process.execPath,
+      isVerified ? ['test/server/verified.ts', '--home', home] : args,
+      {
+        env: {
+          ...process.env,
+          // biome-ignore lint/style/useNamingConvention: POSIX executable search path.
+          PATH: `${home}:${process.env.PATH}`,
+        },
       },
-    });
+    );
     t.after(() => {
       if (child.exitCode === null) {
         child.kill('SIGKILL');

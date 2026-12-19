@@ -23,6 +23,7 @@ export type Message = Readonly<
 
 export type ActorContext = Readonly<{
   self: ActorRef;
+  attempt: number;
   signal: AbortSignal;
   send: (operationKey: string, message: Outgoing) => Receipt;
   request: (operationKey: string, message: Outgoing) => Receipt;

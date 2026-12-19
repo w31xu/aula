@@ -130,15 +130,15 @@ the saved outcome by ID without resubmitting.
 
 ## 6. Send from a live agent turn
 
-- [ ] Pass the resolved home, `agentId`, `messageId`, and the committed
+- [x] Pass the resolved home, `agentId`, `messageId`, and the committed
   claim's `attempt` to the backend process. Route CLI calls to that home.
   Match the identifiers to a live actor context and expire the match at
   settlement. Follow the [shared socket contract](../design/collaboration.md#sending-from-a-turn).
-- [ ] Return on durable acceptance for bot sends. Use `--id` as the
+- [x] Return on durable acceptance for bot sends. Use `--id` as the
   operation key across retries of the same input. Check new sends against
   role and link changes without yielding between validation and admission.
   Reject management requests with turn context at the server.
-- [ ] Exercise the real CLI from provider fixtures. For unverified backend
+- [x] Exercise the real CLI from provider fixtures. For unverified backend
   paths omit send instructions and reject bot sends. Verify bots can still
   be created and answer direct requests. Document verified support and
   limits in [development](../development.md).

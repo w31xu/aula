@@ -4,6 +4,7 @@ import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { checkRequest, guidance } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
+import { callingTurn } from './turn.ts';
 
 function lookup(home: string | undefined, id: string) {
   if (!isValidRequestId(id)) {
@@ -32,6 +33,15 @@ export async function send({ values, args }: Args) {
     throw new UsageError('send');
   }
   const agentId = await identify(home, name);
+  if (callingTurn(home)) {
+    const receipt = await call<{ id: string }>(home, '/requests', 'POST', {
+      agentId,
+      requestId,
+      content,
+    });
+    process.stdout.write(`${values.json ? JSON.stringify(receipt) : receipt.id}\n`);
+    return;
+  }
   process.stderr.write(`${requestId}\n`);
   await submit(home, { agentId, requestId, content });
   if (detach) {
@@ -39,6 +49,10 @@ export async function send({ values, args }: Args) {
     process.stdout.write(`${output}\n`);
     return;
   }
+  await display(values, requestId, name);
+}
+async function display(values: Args['values'], requestId: string, name: string) {
+  const { home } = values;
   const result = await waitForResult(home, requestId);
   if (values.json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
