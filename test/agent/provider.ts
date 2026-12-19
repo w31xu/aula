@@ -267,6 +267,9 @@ async function pi(packet: Record<string, unknown>) {
   if (prompt !== 'stale') {
     send({ type: 'message_end', message: { role: 'assistant', content, stopReason } });
   }
+  if (prompt === 'exit') {
+    process.exit(1);
+  }
   send({ type: 'agent_end', messages: [{ role: 'assistant', content, stopReason }] });
 }
 
@@ -317,6 +320,9 @@ function agy({ id, method, params }: Record<string, unknown>) {
         chunk('s', '{');
         chunk('s', JSON.stringify(answer).slice(1));
       }
+      if (content.endsWith('exit')) {
+        process.exit(1);
+      }
       if (!content.endsWith('late')) {
         reply({ stopReason: 'end_turn' });
       }
@@ -347,10 +353,22 @@ async function main() {
         ),
     )}\n`,
   );
+  const isUnresponsive = existsSync('unresponsive');
+  if (isUnresponsive) {
+    process.on('SIGTERM', () => appendFileSync('events', 'SIGTERM\n'));
+    // Bound the fixture lifetime if the parent fails to force termination.
+    setTimeout(() => {
+      appendFileSync('events', 'watchdog\n');
+      process.exit(1);
+    }, 10000);
+  }
   appendFileSync('children', `${process.pid}\n`);
   for await (const line of createInterface({ input: process.stdin })) {
     const packet = JSON.parse(line);
     appendFileSync('events', `${packet.method ?? packet.type}\n`);
+    if (isUnresponsive && (packet.type === 'abort' || packet.method === 'session/cancel')) {
+      continue;
+    }
     if (process.argv[2] === '--mode') {
       await pi(packet);
     } else if (process.argv[2] === 'acp') {

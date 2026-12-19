@@ -31,9 +31,9 @@ export function fixture(t: TestContext) {
       model: 'test-model',
     },
     events,
-    async waitFor(event: string) {
+    async waitFor(event: string, count = 1) {
       const deadline = Date.now() + 5000;
-      while (!events().includes(event)) {
+      while (events().filter((value) => value === event).length < count) {
         if (Date.now() > deadline) {
           throw new Error('Missing event');
         }

@@ -144,3 +144,23 @@ file in an isolated copy. Direct checks rejected unrelated commands and
 other paths. No write tool was registered. This tested delegation under a
 narrow tool set. It did not isolate the provider process or the socket.
 The standard Pi adapter disables extensions and does not provide this setup.
+
+### Mixed backend recovery
+
+Use a disposable installation and a workspace containing only `sample.txt`
+with a random label. Assign Alice to Codex, Bob to Pi and Bob's reviewer
+to Antigravity. Give the bots CLI access and the reviewer read access.
+Ask each bot to delegate once with `--id check`, defer on acceptance and
+forward the returned label unchanged. Alice sends to Bob and Bob sends to
+the reviewer. Only the reviewer reads the file.
+
+Send Alice a request with an explicit ID. After receiving the label,
+restart the server, replace the label and repeat the identical request
+with the same ID. Check the original answer with `aula show`. Send the same
+prompt with a fresh ID and expect the new label. Reuse the bots' operation
+keys in both rounds.
+
+Expect five completed deliveries per distinct request, one attempt each.
+Trace the two delegations and their corresponding results back to Alice.
+The duplicate submission should add no deliveries. Check that all three
+mailboxes are empty and no result reservations remain.
