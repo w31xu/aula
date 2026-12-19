@@ -1,10 +1,50 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { requests } from '../../src/server/requests.ts';
 import { createWaiters } from '../../src/server/wait.ts';
 import { installation } from './fixture.ts';
+
+test('settled and disconnected waiters release subscriptions across repeated requests', {
+  timeout: 3000,
+}, async () => {
+  const waiters = createWaiters();
+  let reads = 0;
+  for (const id of ['cancel', 'complete', 'fail']) {
+    const controller = new AbortController();
+    const message = { id, content: 'hello', sender: null, receiver: { id: 'bot' }, createdAt: 0 };
+    const initialReads = reads;
+    const result = waiters.wait(() => {
+      reads++;
+      if (reads > initialReads + 1 && id === 'fail') {
+        throw new Error('Read failed');
+      }
+      return {
+        requestId: id,
+        message,
+        status: reads > initialReads + 1 ? 'completed' : 'pending',
+        reply: null,
+      };
+    }, controller.signal);
+    if (id === 'cancel') {
+      controller.abort();
+      await assert.rejects(result, /Wait cancelled/);
+    } else {
+      waiters.notify();
+      if (id === 'complete') {
+        assert.equal((await result).status, 'completed');
+      } else {
+        await assert.rejects(result, /Read failed/);
+      }
+    }
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    const before = reads;
+    waiters.notify();
+    assert.equal(reads, before);
+  }
+});
 
 for (const MODE of ['held', 'failed', 'stopped']) {
   test(`a deferred waiter reports the downstream agent when ${MODE}`, {

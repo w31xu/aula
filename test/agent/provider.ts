@@ -100,8 +100,8 @@ async function retrySend() {
   return { type: 'defer' };
 }
 
-function delegate(content: string) {
-  const sent = cli('send', 'bob', content, '--id', content);
+function delegate(content: string, target = 'bob') {
+  const sent = cli('send', target, content, '--id', content);
   assert.equal(sent.status, 0, sent.stderr);
   return { type: 'defer' };
 }
@@ -115,6 +115,9 @@ function captureDirectory() {
 }
 
 async function collaboration() {
+  if (prompt === 'wait for reviewer') {
+    return delegate('paused', 'reviewer');
+  }
   if (prompt === 'wait for bob') {
     return delegate('paused');
   }

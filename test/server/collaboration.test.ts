@@ -73,9 +73,9 @@ function botPrompts(workspace: string): string[] {
     .map((line) => JSON.parse(line));
 }
 
-async function until(isReady: () => boolean) {
+async function until(isReady: () => boolean | Promise<boolean>) {
   for (let n = 0; n < 500; n++) {
-    if (isReady()) {
+    if (await isReady()) {
       return;
     }
     await delay(10);
@@ -245,6 +245,42 @@ test('unlink and admission cannot both win for a paused bot', async (t) => {
   await call(f.home, '/requests/a?wait');
   await f.stop();
 });
+
+for (const ACTION of ['stop', 'reset']) {
+  test(`${ACTION} excludes conflicting changes while a worker drains`, async (t) => {
+    const f = await setup(t);
+    const path = `/agents/${f.worker.id}`;
+    const inspect = () => call<AgentDetails>(f.home, path);
+    const change = (action: string) =>
+      call<AgentDetails>(
+        f.home,
+        `${path}/${action}`,
+        'POST',
+        action === 'reset' ? { expectedSessionId: f.worker.sessionId } : {},
+      );
+    const events = join(f.worker.workspace, 'events');
+    const sent = f.cli('send', 'bob', 'wait for reviewer', '--id', 'root', '--detach');
+    assert.equal(sent.status, 0, sent.stderr);
+    await until(() => existsSync(events) && readFileSync(events, 'utf8').includes('paused'));
+    await assert.rejects(change('unlink'), /open requests/u);
+    const draining = change(ACTION);
+    await until(async () => (await inspect()).status === 'stopped');
+    for (const action of ['start', 'reset', 'unlink', 'stop']) {
+      await assert.rejects(change(action), /Agent busy/u);
+    }
+    writeFileSync(join(f.worker.workspace, 'release'), '');
+    const worker = await draining;
+    assert.equal(worker.bot, 'bob');
+    assert.equal(worker.status, ACTION === 'stop' ? 'stopped' : 'enabled');
+    assert.equal(worker.sessionId === f.worker.sessionId, ACTION === 'stop');
+    const result = await call<RequestResult>(f.home, '/requests/root?wait');
+    assert.equal(result.reply, 'Bob: OK');
+    assert.equal((await change('unlink')).bot, null);
+    assert.equal((await change('start')).sessionId, worker.sessionId);
+    assert.equal(readFileSync(events, 'utf8').split('turn/start').length - 1, 1);
+    await f.stop();
+  });
+}
 
 test('restarting with reduced permissions revokes delegation on the same bot session', async (t) => {
   const f = await setup(t);
