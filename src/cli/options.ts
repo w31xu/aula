@@ -125,6 +125,12 @@ Public descriptions accept one line of up to 200 characters.`,
 
 export class UsageError extends Error {
   override readonly name: string = 'UsageError';
+  readonly command: string;
+
+  constructor(command: string, options?: ErrorOptions) {
+    super('Invalid command arguments', options);
+    this.command = command;
+  }
 }
 export function usage(command: string, isInvalid = false) {
   const name = command ? `aula ${command}` : 'aula';
@@ -143,16 +149,28 @@ Options:
   process.stdout.write(text);
 }
 
-export function parse() {
-  const { values, positionals } = parseArgs({
-    options: OPTIONS,
-    allowPositionals: true,
-  });
+function takeCommand(positionals: string[]) {
   const command = positionals.splice(0, positionals[0] === 'doctor' ? 2 : 1).join(' ');
   const definition = COMMANDS.get(command);
   if (!definition) {
     throw new UsageError(command.startsWith('doctor ') ? 'doctor' : '');
   }
+  return { command, definition };
+}
+
+function readArguments() {
+  const config = { options: OPTIONS, allowPositionals: true } as const;
+  try {
+    return parseArgs(config);
+  } catch (cause) {
+    const { positionals } = parseArgs({ ...config, strict: false });
+    throw new UsageError(takeCommand(positionals).command, { cause });
+  }
+}
+
+export function parse() {
+  const { values, positionals } = readArguments();
+  const { command, definition } = takeCommand(positionals);
   const options = Object.keys(values).filter((key) => !['home', 'help', 'json'].includes(key));
   const allowed: readonly string[] = definition.options ?? [];
   if (values.home === '' || options.some((key) => !allowed.includes(key))) {

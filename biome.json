@@ -34,6 +34,15 @@
         "noExcessiveNestedBlocks": { "level": "error", "options": { "max": 3 } },
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
+        "noDuplicateTypeConstituents": "error",
+        "noMisleadingReturnType": "error",
+        "noPromiseExecutorReturn": "error",
+        "noRedundantTypeConstituents": "error",
+        "noReturnArrayPush": "error",
+        "noUselessAssignment": "error",
+        "noUselessAwait": "error",
+        "noUselessCall": "error",
+        "noUselessDefaultAssignment": "error",
         "useConsistentBooleanName": "error",
         "useMatchingFunctionName": "error",
         "usePromiseParamNames": "error",
@@ -95,6 +104,7 @@
         "noExplicitAny": "error",
         "noFocusedTests": "error",
         "noImportCycles": "error",
+        "noReturnAssign": "error",
         "noShadow": "error",
         "noSkippedTests": "error",
         "noTsIgnore": "error",
@@ -107,6 +117,12 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["src/**/*.ts"],
+      "linter": {
+        "rules": { "nursery": { "noImmediateMutation": "error", "noUnsafeReturn": "error" } }
+      }
+    },
     {
       "includes": ["vitest.config.ts"],
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }

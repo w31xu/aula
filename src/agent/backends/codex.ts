@@ -68,34 +68,37 @@ async function openThread(rpc: Rpc, options: Options, input: RunInput) {
   return id;
 }
 
-function assistantText(params: Packet, turnId: string) {
+function assistantText(event: Packet, threadId: string, turnId: string) {
+  if (event.method !== 'item/completed') {
+    return;
+  }
+  const params = record(event.params);
+  if (params.threadId !== threadId || params.turnId !== turnId) {
+    return;
+  }
   const item = record(params.item);
-  if (params.turnId === turnId && item.type === 'agentMessage' && item.phase !== 'commentary') {
+  if (item.type === 'agentMessage' && item.phase !== 'commentary') {
     return text(item.text);
   }
   return;
 }
 
-function collect(event: Packet, threadId: string, turnId: string, state: { answer: string }) {
-  if (event.method !== 'item/completed' && event.method !== 'turn/completed') {
-    return;
+function isTurnComplete(event: Packet, threadId: string, turnId: string) {
+  if (event.method !== 'turn/completed') {
+    return false;
   }
   const params = record(event.params);
   if (params.threadId !== threadId) {
-    return;
-  }
-  if (event.method === 'item/completed') {
-    state.answer = assistantText(params, turnId) ?? state.answer;
-    return;
+    return false;
   }
   const turn = record(params.turn);
   if (turn.id !== turnId) {
-    return;
+    return false;
   }
   if (turn.status !== 'completed') {
     throw new Error('Codex turn failed');
   }
-  return state.answer;
+  return true;
 }
 
 async function execute(rpc: Rpc, options: Options, input: RunInput) {
@@ -105,10 +108,12 @@ async function execute(rpc: Rpc, options: Options, input: RunInput) {
   const response = await rpc.call(
     'turn/start',
     { threadId, input: [{ type: 'text', text: messageText(input.message) }] },
-    (event) => early.push(event),
+    (event) => {
+      early.push(event);
+    },
   );
   const turnId = text(record(response.turn).id);
-  const state = { answer: '' };
+  let answer = '';
   function cancel() {
     rpc.request('turn/interrupt', { threadId, turnId });
   }
@@ -119,10 +124,11 @@ async function execute(rpc: Rpc, options: Options, input: RunInput) {
       cancel();
     }
     for (;;) {
-      const result = collect(early.shift() ?? (await rpc.next()), threadId, turnId, state);
-      if (result !== undefined) {
-        return result;
+      const event = early.shift() ?? (await rpc.next());
+      if (isTurnComplete(event, threadId, turnId)) {
+        return answer;
       }
+      answer = assistantText(event, threadId, turnId) ?? answer;
     }
   } finally {
     signal.removeEventListener('abort', cancel);

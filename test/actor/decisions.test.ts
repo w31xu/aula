@@ -19,8 +19,12 @@ test('complete keeps the instance while retry and discard invalidate it even on 
   const events: string[] = [];
   const recovery = createRecovery(db, 1, {
     isRunning: () => false,
-    discard: (id) => events.push(`discard ${id}`),
-    wake: (id) => events.push(`wake ${id}`),
+    discard: (id) => {
+      events.push(`discard ${id}`);
+    },
+    wake: (id) => {
+      events.push(`wake ${id}`);
+    },
   });
   for (const decision of ['retry', 'discard'] as const) {
     assert.throws(() => recovery.resolve({ id: 'm', revision: 1, decision }), /rollback/);

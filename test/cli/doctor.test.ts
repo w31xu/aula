@@ -115,6 +115,29 @@ test('help skips configuration checks even when a home is supplied', () => {
   assert.match(result.stdout, /--home/);
 });
 
+test('option errors show help for the recognized command without guessing from option values', () => {
+  for (const [args, command] of [
+    [['show', 'job', '--unknown'], ['show']],
+    [['--json', 'list', '--foo'], ['list']],
+    [
+      ['--home', 'list', 'doctor', 'held', '--unknown'],
+      ['doctor', 'held'],
+    ],
+    [
+      ['doctor', 'configs', '--home'],
+      ['doctor', 'configs'],
+    ],
+    [['doctor', 'missing', '--unknown'], ['doctor']],
+    [['--home', 'list', '--unknown'], []],
+    [['missing', 'show', '--unknown'], []],
+  ] as const) {
+    const result = run(...args);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, `Invalid arguments.\n${run(...command, '--help').stdout}`);
+  }
+});
+
 test('rejects invalid options and operands with a usage error', () => {
   for (const args of [['-c'], ['--unknown'], ['--home'], ['--home='], ['--', '--help']]) {
     const result = run('doctor', 'configs', ...args);

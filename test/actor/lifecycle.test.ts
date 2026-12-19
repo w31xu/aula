@@ -49,7 +49,9 @@ test('stop waits for the active turn and start rebuilds the behavior lazily', as
   const receipt = runtime.send('one', input);
   runtime.send('two', { receiver, content: 'second' });
   await nextTurn();
-  const stop = runtime.stop(receiver.id).then(() => calls.push('stopped'));
+  const stop = runtime.stop(receiver.id).then(() => {
+    calls.push('stopped');
+  });
   try {
     assert.throws(() => runtime.start(receiver.id), /active/);
     assert.throws(() => runtime.send('three', input), /disabled/);
@@ -186,9 +188,9 @@ test('throw on deadline leaves the input held and clears timers after normal ret
       slow:
         () =>
         async (_, { signal }) => {
-          await new Promise<void>((resolve) =>
-            signal.addEventListener('abort', () => resolve(), { once: true }),
-          );
+          await new Promise<void>((resolve) => {
+            signal.addEventListener('abort', () => resolve(), { once: true });
+          });
           signal.throwIfAborted();
         },
     },
@@ -271,8 +273,12 @@ test('stop waits only for its actor while shutdown waits for every active turn',
   pair.send('one', { receiver, content: 'first' });
   pair.send('two', { receiver: pair.spawn('b', 'work'), content: 'second' });
   await nextTurn();
-  const stopping = pair.stop(receiver.id).then(() => events.push('stopped'));
-  const closing = pair.shutdown().then(() => events.push('closed'));
+  const stopping = pair.stop(receiver.id).then(() => {
+    events.push('stopped');
+  });
+  const closing = pair.shutdown().then(() => {
+    events.push('closed');
+  });
   first.resolve();
   try {
     await nextTurn();

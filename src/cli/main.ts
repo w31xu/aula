@@ -142,13 +142,7 @@ try {
   await main();
 } catch (error) {
   if (error instanceof UsageError) {
-    usage(error.message, true);
-  } else if (
-    error instanceof Error &&
-    'code' in error &&
-    String(error.code).startsWith('ERR_PARSE_ARGS')
-  ) {
-    usage('', true);
+    usage(error.command, true);
   } else {
     const MESSAGE =
       error instanceof ConfigError || error instanceof ClientError

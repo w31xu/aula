@@ -73,6 +73,25 @@ async function codex({ id, method, params }: Record<string, unknown>) {
       process.stderr.write('private provider error\n');
       process.exit(1);
     }
+    if (prompt === 'early-answer') {
+      const item = {
+        type: 'agentMessage',
+        text: JSON.stringify({ type: 'reply', content: 'early' }),
+      };
+      const early = { threadId: 'thread-a', turnId: 't', item };
+      send({ method: 'item/completed', params: early });
+      send({
+        method: 'turn/completed',
+        params: { threadId: 'other', turn: { id: 't', status: 'failed' } },
+      });
+      reply({ turn: { id: 't' } });
+      send({
+        method: 'item/completed',
+        params: { ...early, item: { ...item, phase: 'commentary', text: 'ignore' } },
+      });
+      complete('completed');
+      return;
+    }
     reply({ turn: { id: 't' } });
     if (['cancel', 'ignore'].includes(prompt)) {
       return;

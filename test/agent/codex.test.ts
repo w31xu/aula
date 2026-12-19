@@ -17,6 +17,12 @@ test('Codex resumes one thread and uses only the active turn', async (t) => {
   );
 });
 
+test('Codex keeps an early answer across unrelated completions and commentary', async (t) => {
+  const f = fixture(t);
+  const result = await createCodexBackend(f.options).run(f.input('early-answer'));
+  assert.deepEqual(result, { type: 'reply', content: 'early' });
+});
+
 test('Codex retries a transient writer conflict before submitting exactly one prompt', async (t) => {
   const f = fixture(t);
   f.options.bindings.bind(f.options.bindings.read('a'), 'thread-a');

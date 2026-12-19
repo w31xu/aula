@@ -37,7 +37,8 @@ Every CLI command prints its own help when invoked without arguments,
 with `-h`, or with `--help`. Include commands, options, and defaults.
 Declare each command's usage and allowed options together. Accept global
 options on every command. Reject options from other commands even when
-help is requested.
+help is requested. On an option error, show help for the recognized command.
+Fall back to the command group or the top-level help for unknown commands.
 Prefer long options such as `--home PATH` or `--home=PATH`. Reserve short
 options for familiar conventions like `-h`. Use `--` to end option parsing.
 

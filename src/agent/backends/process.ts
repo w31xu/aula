@@ -95,7 +95,9 @@ function connect(
     ...(turn ? { env: { ...process.env, ...turnEnvironment(turn) } } : {}),
     stdio: ['pipe', 'pipe', 'ignore'],
   });
-  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  const closed = new Promise<void>((resolve) => {
+    child.once('close', () => resolve());
+  });
   const lines = createInterface({ input: child.stdout });
   const source = lines[Symbol.asyncIterator]();
   child.on('error', () => lines.close());
