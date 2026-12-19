@@ -23,7 +23,13 @@ export function fixture(t: TestContext) {
   const file = join(workspace, 'events');
   const events = () => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []);
   return {
-    options: { workspace, executable, bindings, model: 'test-model' },
+    options: {
+      permissions: 'restricted' as const,
+      workspace,
+      executable,
+      bindings,
+      model: 'test-model',
+    },
     events,
     async waitFor(event: string) {
       const deadline = Date.now() + 5000;

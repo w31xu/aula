@@ -12,7 +12,7 @@ import {
   text,
 } from './process.ts';
 
-type PiOptions = Options & { provider?: string; tools?: string[] };
+type PiOptions = Options & { provider?: string };
 type Binding = ReturnType<Options['bindings']['read']>;
 
 function sessionArgs(binding: Binding) {
@@ -25,8 +25,13 @@ function sessionArgs(binding: Binding) {
   return ['--session', binding.reference];
 }
 
+function toolArgs(permissions: Options['permissions']) {
+  if (permissions === 'full') {
+    return [];
+  }
+  return permissions === 'bash' ? ['--tools', 'bash'] : ['--no-tools'];
+}
 function args(options: PiOptions, binding: Binding, input: RunInput) {
-  const tools = options.tools ?? [];
   return [
     '--mode',
     'rpc',
@@ -35,7 +40,7 @@ function args(options: PiOptions, binding: Binding, input: RunInput) {
     '--no-skills',
     '--no-context-files',
     '--no-prompt-templates',
-    ...(tools.length === 0 ? ['--no-tools'] : ['--tools', tools.join(',')]),
+    ...toolArgs(options.permissions),
     ...sessionArgs(binding),
     ...(options.provider === undefined ? [] : ['--provider', options.provider]),
     '--model',

@@ -19,7 +19,12 @@ test('checks configuration offline without creating a socket or database', (t) =
   const result = run('doctor', 'configs', '--home', home, '--json');
   assert.equal(result.status, 0, result.stderr);
   const config = JSON.parse(result.stdout);
-  assert.deepEqual(config.values, { backends, concurrency: 1, handlerTimeoutMs: 1800000 });
+  assert.equal(config.sources['backends.pi.permissions'], 'default');
+  assert.deepEqual(config.values, {
+    backends: { pi: { ...backends.pi, permissions: 'restricted' } },
+    concurrency: 1,
+    handlerTimeoutMs: 1800000,
+  });
   assert.equal(config.sources['runtime.concurrency'], 'default');
   assert.equal(config.sources['backends.pi.model'], 'file');
   assert.deepEqual(readdirSync(home), ['config.toml']);

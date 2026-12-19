@@ -9,9 +9,15 @@ handler_timeout_ms = 1_800_000
 
 [backends.codex]
 model = "your-codex-model"
+# restricted (read-only), workspace-write, or full (no sandbox).
+permissions = "restricted"
 
 [backends.pi]
 model = "your-pi-model"
+# restricted (no tools), bash (shell), or full (default tools).
+permissions = "restricted"
 
 [backends.agy]
 model = "your-agy-model"
+# restricted (sandbox) or full (no sandbox, automatic approval).
+permissions = "restricted"

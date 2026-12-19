@@ -42,23 +42,22 @@ diagnostic output. The offline check requires no running services.
 
 ## Backend verification
 
-Bot-initiated sends are disabled for all three default adapters. Operators
-can still create agents, link workers, and talk to bots. A linked worker
-needs a send-capable bot to receive work.
+To enable delegation, put `aula` on the provider's PATH, choose a
+[tool permission mode](design/configuration.md#tool-permissions) for that
+backend, run `aula doctor configs`, and restart the server. The default
+`restricted` mode keeps bot-initiated sends disabled.
 
-A local probe used a temporary nondefault home and a test
-Unix socket. Each provider was asked to launch a harmless command that
-checked the home and three turn identifiers before sending a test ID.
-Neither a new session nor a resumed session reached the socket.
+Local probes tested new and resumed sessions in temporary
+installations. With the modes below, each real provider ran the Aula CLI.
+SQLite confirmed Alice's identity, correlation to each input, and a silent
+result from a simulated Bob.
 
-| Backend | Permissions | Local result |
+| Backend | Successful modes | Other observations |
 | --- | --- | --- |
-| Codex 0.180.0 | Read-only sandbox, approvals disabled | Both attempts reported `EPERM`. |
-| Pi 1.10.0 | `--no-tools` | No shell tool in either session. |
-| Antigravity 1.5.31 | `--sandbox` | Invalid JSON on the first attempt, permission denied on resume. |
+| Codex 0.180.0 | `full` | Read-only reported `EPERM`. Workspace write failed to reach the server. |
+| Pi 1.10.0 | `bash`, `full` | No shell available with tools disabled. |
+| Antigravity 1.5.31 | `full` | Sandbox runs returned invalid JSON or permission denied. |
 
-Before enabling a backend, repeat both probes with its normal permissions
-and verify the IDs at the intended socket. The automated suite runs the
-real CLI from a local provider fixture with sending enabled only in the
-test server. It exercises delegation, recovery, and access rules without
-provider credentials.
+Repeat both probes when changing adapter permissions. Keep live providers
+out of the automated suite. The tests use local provider fixtures with the
+production server and CLI.

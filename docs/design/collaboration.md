@@ -1,8 +1,9 @@
 # Agent collaboration
 
 This design extends the [agent](agent.md) and [server](server.md) contracts.
-Bot-initiated sends require a [verified backend](../development.md#backend-verification).
-The default adapters currently support direct conversations only.
+Bot-initiated sends require a [tool permission mode](configuration.md#tool-permissions)
+that supports the CLI. The default mode permits direct conversations only.
+See [backend verification](../development.md#backend-verification) for tested versions.
 
 A bot can ask another agent for help, release its turn, and answer the
 original request later. A result arrives as a message in the bot's

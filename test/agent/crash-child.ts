@@ -33,7 +33,13 @@ export function openAgentRuntime(workspace: string) {
   const executable = join(workspace, 'provider.ts');
   const db = new DatabaseSync(join(workspace, 'sessions.db'));
   const bindings = createBindings(db);
-  const backend = createCodexBackend({ workspace, bindings, executable, model: 'test-model' });
+  const backend = createCodexBackend({
+    permissions: 'restricted',
+    workspace,
+    bindings,
+    executable,
+    model: 'test-model',
+  });
   const database = join(workspace, 'actors.db');
   const agent = createAgentBehavior({ instructions: 'Review changes.', backend });
   const runtime = createRuntime({ database, behaviors: { agent } });

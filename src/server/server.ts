@@ -12,7 +12,7 @@ import { routes } from './routes.ts';
 import { close, listen } from './socket.ts';
 import { createWaiters } from './wait.ts';
 
-export async function startServer(home?: string, verified: ReadonlySet<string> = new Set()) {
+export async function startServer(home?: string) {
   const { paths, values } = loadConfig(home);
   if ((statSync(paths.home).mode & 0o077) !== 0) {
     throw new ConfigError('Installation must be private. Run chmod 700 on the home directory.');
@@ -44,7 +44,7 @@ export async function startServer(home?: string, verified: ReadonlySet<string> =
   }
   try {
     const waiters = createWaiters();
-    const registry = createRegistry(db, { paths, values }, () => runtime, verified);
+    const registry = createRegistry(db, { paths, values }, () => runtime);
     runtime = createRuntime({
       database: db,
       behaviors: registry.behaviors,

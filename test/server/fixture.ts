@@ -12,23 +12,19 @@ export function installation(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'aula-'));
   const paths = resolvePaths(home);
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  function configure(model = 'test-model') {
-    writeFileSync(paths.file, stringify({ backends: { codex: { model } } }));
+  function configure(model = 'test-model', permissions = 'restricted') {
+    writeFileSync(paths.file, stringify({ backends: { codex: { model, permissions } } }));
   }
   configure();
   const args = ['src/main.ts', '--home', home];
-  async function start(isVerified = false) {
-    const child = spawn(
-      process.execPath,
-      isVerified ? ['test/server/verified.ts', '--home', home] : args,
-      {
-        env: {
-          ...process.env,
-          // biome-ignore lint/style/useNamingConvention: POSIX executable search path.
-          PATH: `${home}:${process.env.PATH}`,
-        },
+  async function start() {
+    const child = spawn(process.execPath, args, {
+      env: {
+        ...process.env,
+        // biome-ignore lint/style/useNamingConvention: POSIX executable search path.
+        PATH: `${home}:${process.env.PATH}`,
       },
-    );
+    });
     t.after(() => {
       if (child.exitCode === null) {
         child.kill('SIGKILL');

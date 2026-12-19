@@ -12,7 +12,12 @@ import {
 } from './process.ts';
 import { createRpc } from './rpc.ts';
 
-type CodexOptions = Options & { sandbox?: 'read-only' | 'workspace-write' };
+function sandbox(permissions: Options['permissions']) {
+  if (permissions === 'full') {
+    return 'danger-full-access';
+  }
+  return permissions === 'workspace-write' ? 'workspace-write' : 'read-only';
+}
 type Rpc = ReturnType<typeof createRpc>;
 
 function codexError(method: string, params: Packet, error: unknown) {
@@ -39,14 +44,14 @@ async function resumeThread(rpc: Rpc, params: Packet, signal: AbortSignal) {
   }
 }
 
-async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
+async function openThread(rpc: Rpc, options: Options, input: RunInput) {
   const binding = options.bindings.read(input.agentId);
   await rpc.call('initialize', { clientInfo: { name: 'aula', version: '1.0' } });
   rpc.notify('initialized', {});
   const config = {
     cwd: options.workspace,
     model: options.model,
-    sandbox: options.sandbox ?? 'read-only',
+    sandbox: sandbox(options.permissions),
     approvalPolicy: 'never',
     developerInstructions: `${input.instructions}\n${format(input)}`,
   };
@@ -93,7 +98,7 @@ function collect(event: Packet, threadId: string, turnId: string, state: { answe
   return state.answer;
 }
 
-async function execute(rpc: Rpc, options: CodexOptions, input: RunInput) {
+async function execute(rpc: Rpc, options: Options, input: RunInput) {
   const threadId = await openThread(rpc, options, input);
   const early: Packet[] = [];
   input.signal.throwIfAborted();
@@ -124,7 +129,7 @@ async function execute(rpc: Rpc, options: CodexOptions, input: RunInput) {
   }
 }
 
-export function createCodexBackend(options: CodexOptions): AgentBackend {
+export function createCodexBackend(options: Options): AgentBackend {
   return {
     run(input) {
       return runProcess({ command: 'codex', args: ['app-server'], options, input }, (connection) =>

@@ -3,7 +3,9 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'smol-toml';
 
-type Backend = Readonly<{ model: string }>;
+export type Permissions = 'restricted' | 'full' | 'workspace-write' | 'bash';
+type Backend = Readonly<{ model: string; permissions: Permissions }>;
+const DEFAULT_PERMISSIONS = 'restricted';
 type Sources = Record<string, 'file' | 'default'>;
 
 export class ConfigError extends Error {
@@ -43,12 +45,40 @@ function fields(value: unknown, path: string, keys: string[]) {
   return value as Record<string, unknown>;
 }
 
-function parseBackend(value: unknown, path: string): Backend {
-  const { model } = fields(value, path, ['model']);
+function parseBackend(value: unknown, name: string, file: string, sources: Sources): Backend {
+  const key = `backends.${name}`;
+  const path = `${file}.${key}`;
+  const { model, permissions } = fields(value, path, ['model', 'permissions']);
   if (typeof model !== 'string' || model.trim().length === 0 || model.includes('\0')) {
     return fail(`${path}.model`, 'Expected a nonblank model name');
   }
-  return Object.freeze({ model });
+  sources[`${key}.model`] = 'file';
+  sources[`${key}.permissions`] = permissions === undefined ? 'default' : 'file';
+  return Object.freeze({ model, permissions: parsePermissions(name, permissions, path) });
+}
+
+function parsePermissions(name: string, value: unknown, path: string): Permissions {
+  if (value === undefined) {
+    return DEFAULT_PERMISSIONS;
+  }
+  if (value === 'restricted' || value === 'full') {
+    return value;
+  }
+  if (name === 'pi' && value === 'bash') {
+    return value;
+  }
+  if (name === 'codex' && value === 'workspace-write') {
+    return value;
+  }
+  return fail(`${path}.permissions`, 'Unsupported permission mode for this backend');
+}
+
+export function backendPermissions(
+  values: ReturnType<typeof loadConfig>['values'],
+  backend: string,
+) {
+  // A removed backend must never retain a previous grant.
+  return values.backends[backend]?.permissions ?? DEFAULT_PERMISSIONS;
 }
 
 function directory(workspace: unknown, path: string) {
@@ -86,9 +116,7 @@ export function loadConfig(home?: string) {
   const sources: Sources = {};
   const backends: Record<string, Backend> = {};
   for (const [name, value] of Object.entries(configured)) {
-    const key = `backends.${name}`;
-    backends[name] = parseBackend(value, `${file}.${key}`);
-    sources[`${key}.model`] = 'file';
+    backends[name] = parseBackend(value, name, file, sources);
   }
   const runtime = fields(input.runtime ?? {}, `${file}.runtime`, [
     'concurrency',

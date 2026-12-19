@@ -77,7 +77,9 @@ async function prompt(rpc: Rpc, sessionId: string, input: RunInput) {
 export function createAgyBackend(options: Options): AgentBackend {
   return {
     run(input) {
-      const args = ['acp', '--sandbox', '--include-default-customizations=false'];
+      const access =
+        options.permissions === 'full' ? '--dangerously-skip-permissions' : '--sandbox';
+      const args = ['acp', access, '--include-default-customizations=false'];
       return runProcess({ command: 'agy', args, input, options }, async (connection) => {
         const rpc = createRpc(connection);
         const sessionId = await openSession(rpc, options, input);

@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import type { Permissions } from '../../config.ts';
 import { turnEnvironment } from '../../turn.ts';
 import type { createBindings } from '../bindings.ts';
 import { validateResult } from '../result.ts';
 import type { RunInput } from '../types.ts';
 
 export type Options = {
+  permissions: Permissions;
   bindings: Pick<ReturnType<typeof createBindings>, 'read' | 'bind'>;
   workspace: string;
   model: string;

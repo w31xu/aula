@@ -8,10 +8,9 @@ import type { createRegistry } from './registry.ts';
 type Runtime = ReturnType<typeof createRuntime>;
 type Caller = { context: ActorContext; turn: Turn; canDelegate: boolean };
 
-export function createTurns(home: string, verified: ReadonlySet<string>) {
+export function createTurns(home: string) {
   const active = new Map<string, Caller>();
-  function wrap(behavior: Behavior, agent: { role: string; backend: string }): Behavior {
-    const canDelegate = agent.role === 'bot' && verified.has(agent.backend);
+  function wrap(behavior: Behavior, canDelegate: boolean): Behavior {
     return async (message, context) => {
       const agentId = context.self.id;
       const turn = { home, agentId, messageId: message.id, attempt: context.attempt };

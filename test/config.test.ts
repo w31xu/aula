@@ -28,7 +28,8 @@ test('effective values are immutable and diagnostics distinguish explicit defaul
   assert.equal(first.values.concurrency, 1);
   assert.equal(first.sources['runtime.concurrency'], 'default');
   assert.equal(first.sources['backends.codex.model'], 'file');
-  assert.deepEqual(first.values.backends, backends);
+  assert.deepEqual(first.values.backends.codex, { ...backends.codex, permissions: 'restricted' });
+  assert.equal(first.sources['backends.codex.permissions'], 'default');
   assert.ok(Object.isFrozen(first.values.backends.codex));
   assert.ok(Object.isFrozen(first.values.backends));
   assert.ok(Object.isFrozen(first.values));
@@ -105,7 +106,7 @@ test('agent settings use the snapshot and validate the selected workspace at cre
     instructions: 'Review.',
   };
   assert.deepEqual(resolveAgentConfig(values, override), { ...override, model: 'model-a' });
-  assert.deepEqual(values.backends, backends);
+  assert.deepEqual(values.backends.codex, { ...backends.codex, permissions: 'restricted' });
   for (const backend of ['pi', 'constructor', '__proto__']) {
     assert.throws(() => resolveAgentConfig(values, { backend, role: 'bot' }), /backend/);
   }
@@ -159,4 +160,33 @@ test('turn timeout is finite and validated before startup', (t) => {
   const config = loadConfig(home);
   assert.equal(config.values.handlerTimeoutMs, 2147483647);
   assert.equal(config.sources['runtime.handler_timeout_ms'], 'file');
+});
+
+test('permission modes are validated for the selected backend', (t) => {
+  const { home, write } = setup(t);
+  for (const backend of ['codex', 'pi', 'agy']) {
+    for (const permissions of [
+      'restricted',
+      'full',
+      'bash',
+      'workspace-write',
+      'unknown',
+      true,
+      [],
+    ]) {
+      write({ backends: { [backend]: { model: 'example', permissions } } });
+      if (
+        permissions === 'restricted' ||
+        permissions === 'full' ||
+        (permissions === 'bash' && backend === 'pi') ||
+        (permissions === 'workspace-write' && backend === 'codex')
+      ) {
+        const { sources, values } = loadConfig(home);
+        assert.equal(sources[`backends.${backend}.permissions`], 'file');
+        assert.equal(values.backends[backend]?.permissions, permissions);
+      } else {
+        assert.throws(() => loadConfig(home), /permissions/);
+      }
+    }
+  }
 });

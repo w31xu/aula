@@ -44,11 +44,37 @@ values. Source paths use the original TOML names.
 | --- | --- | --- |
 | `backends` | Yes | Configure at least one of `codex`, `pi`, or `agy`. |
 | `backends.<name>.model` | Yes | Supply a nonblank model name. |
+| `backends.<name>.permissions` | No | Select a [tool permission mode](#tool-permissions). Defaults to `restricted`. |
 | `runtime.concurrency` | No | Limit concurrent actor turns to a positive safe integer. Defaults to 1. |
 | `runtime.handler_timeout_ms` | No | Request cancellation after 1–2,147,483,647 ms. Defaults to 1,800,000 ms (30 minutes). |
 
-Aula reads no settings from environment variables. Executable paths,
-permissions, and provider credentials stay outside this file.
+Aula reads no settings from environment variables. Executable paths
+and provider credentials stay outside this file.
+
+## Tool permissions
+
+Set `permissions` in each backend table. The server validates the mode
+at startup. Restart the server to apply a change to **all bots and workers**
+using that backend, including existing sessions. Removing a backend table
+returns its saved agents to `restricted`. Their saved models stay in use.
+
+| Backend | Mode | Provider setting | Bot can send |
+| --- | --- | --- | --- |
+| Codex | `restricted` | `read-only` | No |
+| Codex | `workspace-write` | `workspace-write` | No |
+| Codex | `full` | `danger-full-access`, approvals disabled | Yes |
+| Pi | `restricted` | `--no-tools` | No |
+| Pi | `bash` | `--tools bash` | Yes |
+| Pi | `full` | Default built-in tools | Yes |
+| Antigravity | `restricted` | `--sandbox` | No |
+| Antigravity | `full` | `--dangerously-skip-permissions`, sandbox off | Yes |
+
+Grant `full` or `bash` only to trusted workloads. Both allow shell commands
+with the server user's access. Pi's `bash` mode permits arbitrary shell
+commands, including file changes. Pi extensions, MCP, and skill loading
+remain disabled in all modes. Workers can use their configured tools but
+cannot initiate [collaboration](collaboration.md#sending-from-a-turn).
+The shared socket assumes trusted local processes.
 
 During [collaboration](collaboration.md#sending-from-a-turn),
 the server passes its resolved home to the CLI as part of a live turn.

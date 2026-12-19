@@ -8,7 +8,7 @@ import { createCodexBackend } from '../agent/backends/codex.ts';
 import { createPiBackend } from '../agent/backends/pi.ts';
 import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
-import { type loadConfig, resolveAgentConfig } from '../config.ts';
+import { backendPermissions, type loadConfig, resolveAgentConfig } from '../config.ts';
 import { HttpError, type Input, text } from './http.ts';
 import { createLinks } from './links.ts';
 import { createTurns } from './turns.ts';
@@ -89,7 +89,7 @@ function agentFactory(
   agents: ReturnType<typeof records>,
   bindings: ReturnType<typeof createBindings>,
   getRuntime: () => Runtime | undefined,
-  turns: ReturnType<typeof createTurns>,
+  { turns, values }: { turns: ReturnType<typeof createTurns>; values: Settings['values'] },
 ): BehaviorFactory {
   return (self) => {
     const runtime = getRuntime();
@@ -101,6 +101,7 @@ function agentFactory(
     const agent = get(self.id);
     const { backend, model, workspace } = agent;
     const instructions = agent.role === 'worker' ? agent.instructions : '';
+    const permissions = backendPermissions(values, backend);
     const adapter = ADAPTERS.get(backend);
     if (!adapter) {
       throw new Error('Unknown backend');
@@ -117,7 +118,7 @@ function agentFactory(
             agent.role === 'bot'
               ? guard(bindings.instructions, source)(self.id, () => readSoul(workspace))
               : instructions;
-          return adapter({ model, workspace, bindings: store }).run({
+          return adapter({ model, workspace, bindings: store, permissions }).run({
             ...input,
             ...turns.input(self.id),
             instructions: prompt,
@@ -125,7 +126,8 @@ function agentFactory(
         },
       },
     })(self);
-    return turns.wrap(behavior, agent);
+    const canDelegate = agent.role === 'bot' && (permissions === 'full' || permissions === 'bash');
+    return turns.wrap(behavior, canDelegate);
   };
 }
 
@@ -133,13 +135,12 @@ export function createRegistry(
   db: DatabaseSync,
   { values, paths }: Settings,
   getRuntime: () => Runtime | undefined,
-  verified: ReadonlySet<string>,
 ) {
   const agents = records(db, paths.home);
   const links = createLinks(db, agents.get);
   const bindings = createBindings(db);
-  const turns = createTurns(paths.home, verified);
-  const factory = agentFactory(agents, bindings, getRuntime, turns);
+  const turns = createTurns(paths.home);
+  const factory = agentFactory(agents, bindings, getRuntime, { turns, values });
   function publish(runtime: Runtime, key: string) {
     const { id } = runtime.spawn(key, KEY);
     if (agents.role(key) === 'bot') {

@@ -128,7 +128,9 @@ intact and defers conversation creation until the next turn.
 Codex, Pi, and Antigravity use one child process per turn. Each adapter
 starts the configured executable in the assigned workspace, opens the
 conversation over stdio, applies the model and instructions, and sends
-the input once. Only the saved conversation carries context across runs.
+the input once. Apply the server's [tool permissions](configuration.md#tool-permissions)
+on new and resumed sessions. Only the saved conversation carries context
+across runs.
 
 Require a successful terminal event and parse the current turn's final
 assistant response as a single JSON object matching `RunResult`. Ignore

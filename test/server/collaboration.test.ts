@@ -17,7 +17,7 @@ import { call } from '../../src/cli/client.ts';
 import type { AgentDetails, RequestResult } from '../../src/protocol.ts';
 import { installation } from './fixture.ts';
 
-async function setup(t: TestContext, isVerified = true) {
+async function setup(t: TestContext, permissions = 'full') {
   const f = installation(t);
   const { home } = f.paths;
   const executable = join(home, 'codex.ts');
@@ -27,7 +27,8 @@ async function setup(t: TestContext, isVerified = true) {
   symlinkSync(resolve('src/cli/main.ts'), join(home, 'aula'));
   const project = join(home, 'project');
   mkdirSync(project);
-  const stop = await f.start(isVerified);
+  f.configure('test-model', permissions);
+  const stop = await f.start();
   function create(name: string, ...args: string[]) {
     const result = f.cli(
       '--json',
@@ -82,7 +83,7 @@ test('one slot resumes the full chain after shutdown between delegation and work
   writeFileSync(join(f.bob.workspace, 'release'), '');
   assert.deepEqual(await shutdown, [0, null]);
   assert.equal(existsSync(join(f.worker.workspace, 'events')), false);
-  const stop = await f.start(true);
+  const stop = await f.start();
   const result = await call<RequestResult>(f.home, '/requests/root?wait');
   assert.equal(result.reply, 'Alice: Bob: reviewed');
   for (const name of ['alice', 'bob', 'reviewer']) {
@@ -96,14 +97,14 @@ test('one slot resumes the full chain after shutdown between delegation and work
   );
   assert.equal(existsSync(join(other.bob.workspace, 'events')), false);
   await stop();
-  const close = await f.start(true);
+  const close = await f.start();
   assert.deepEqual(await call(f.home, '/requests/root'), result);
   await close();
   await other.stop();
 });
 
 test('partial turn context cannot fall back to operator management', async (t) => {
-  const f = await setup(t, false);
+  const f = await setup(t, 'restricted');
   const env = { ...process.env };
   env.AULA_AGENT_ID = f.alice.id;
   const result = spawnSync(
@@ -189,3 +190,70 @@ test('unlink and admission cannot both win for a paused bot', async (t) => {
   await call(f.home, '/requests/a?wait');
   await f.stop();
 });
+
+test('restarting with reduced permissions revokes delegation on the same bot session', async (t) => {
+  const f = await setup(t);
+  assert.equal(f.cli('send', 'alice', 'hello').stdout, 'OK\n');
+  await f.stop();
+  f.configure('test-model', 'workspace-write');
+  const close = await f.start();
+  assert.equal(f.cli('send', 'alice', 'unverified').stdout, 'unavailable\n');
+  assert.equal(
+    readFileSync(join(f.alice.workspace, 'sandbox-mode'), 'utf8'),
+    'danger-full-access\nworkspace-write\n',
+  );
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'alice').stdout).sessionId, f.alice.sessionId);
+  await close();
+  writeFileSync(f.paths.file, '[backends.pi]\nmodel = "test-model"\n');
+  const stop = await f.start();
+  assert.equal(f.cli('send', 'alice', 'unverified').stdout, 'unavailable\n');
+  assert.equal(
+    readFileSync(join(f.alice.workspace, 'sandbox-mode'), 'utf8'),
+    'danger-full-access\nworkspace-write\nread-only\n',
+  );
+  await stop();
+});
+
+test('a downgrade permits waiting for a sibling but prevents further delegation', async (t) => {
+  const f = await setup(t);
+  assert.equal(f.cli('send', 'alice', 'fanout', '--id', 'fan', '--detach').status, 0);
+  await until(() => existsSync(join(f.alice.workspace, 'sent')));
+  const shutdown = f.stop();
+  await until(() => !existsSync(f.paths.socket));
+  writeFileSync(join(f.alice.workspace, 'release'), '');
+  await shutdown;
+  f.configure('test-model', 'restricted');
+  const stop = await f.start();
+  const result = await call<RequestResult>(f.home, '/requests/fan?wait');
+  assert.equal(result.reply, 'both');
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'alice').stdout).outstanding, 0);
+  await stop();
+});
+
+for (const [BACKEND, MODE] of [
+  ['pi', 'bash'],
+  ['pi', 'full'],
+  ['agy', 'full'],
+] as const) {
+  test(`${BACKEND} ${MODE} delegates through the server and resumes for the result`, async (t) => {
+    const f = installation(t);
+    const { home, file } = f.paths;
+    const executable = join(home, 'fixture.ts');
+    copyFileSync(new URL('../agent/provider.ts', import.meta.url), executable);
+    chmodSync(executable, 0o700);
+    symlinkSync(executable, join(home, BACKEND));
+    symlinkSync(resolve('src/cli/main.ts'), join(home, 'aula'));
+    writeFileSync(file, `[backends.${BACKEND}]\nmodel="test-model"\npermissions="${MODE}"\n`);
+    const stop = await f.start();
+    for (const name of ['alice', 'bob']) {
+      const created = f.cli('--json', 'create', name, '--role', 'bot', '--backend', BACKEND);
+      const { workspace } = JSON.parse(created.stdout);
+      writeFileSync(join(workspace, 'SOUL.md'), 'Review changes.');
+    }
+    const sent = f.cli('send', 'alice', 'send probe');
+    assert.equal(sent.stdout, 'OK\n', sent.stderr);
+    const { workspace } = JSON.parse(f.cli('--json', 'inspect', 'bob').stdout);
+    assert.equal(existsSync(join(workspace, 'events')), true);
+    await stop();
+  });
+}

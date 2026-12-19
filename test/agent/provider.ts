@@ -60,7 +60,7 @@ async function codex({ id, method, params }: Record<string, unknown>) {
     reply({});
   }
   if (method === 'thread/start' || method === 'thread/resume') {
-    assert.equal(config.sandbox, 'read-only');
+    appendFileSync('sandbox-mode', `${config.sandbox}\n`);
     assert.equal(config.approvalPolicy, 'never');
     assert.equal(realpathSync(config.cwd), realpathSync('.'));
     assert.equal(config.model, 'test-model');
@@ -100,7 +100,20 @@ async function retrySend() {
   return { type: 'defer' };
 }
 
+function delegate(content: string) {
+  const sent = cli('send', 'bob', content, '--id', content);
+  assert.equal(sent.status, 0, sent.stderr);
+  return { type: 'defer' };
+}
+
 async function collaboration() {
+  if (prompt === 'fanout') {
+    delegate('hello');
+    delegate('silent');
+    writeFileSync('sent', '');
+    await pause();
+    return { type: 'defer' };
+  }
   if (prompt === 'unverified') {
     assert.equal(cli('send', 'bob', 'hello').status, 1);
     return { type: 'reply', content: 'unavailable' };
@@ -133,6 +146,10 @@ async function collaboration() {
   }
   if (prompt.startsWith('{"input":')) {
     const result = JSON.parse(prompt);
+    if (result.input === 'fanout') {
+      assert.equal(cli('send', 'bob', 'denied').status, 1);
+      return result.result === 'reply' ? { type: 'defer' } : { type: 'reply', content: 'both' };
+    }
     const name = result.input === 'delegate' ? 'Alice' : 'Bob';
     return { type: 'reply', content: `${name}: ${result.content}` };
   }
@@ -173,6 +190,12 @@ async function pause() {
     await delay(5);
   }
 }
+function probeAnswer(content: string) {
+  if (content.endsWith('send probe')) {
+    return delegate('hello');
+  }
+  return content.endsWith('silent') ? { type: 'silent' } : { type: 'reply', content: 'OK' };
+}
 async function pi(packet: Record<string, unknown>) {
   const file = parameter('--session') ?? join(process.cwd(), `${parameter('--session-id')}.jsonl`);
   if (packet.type === 'get_state') {
@@ -206,7 +229,7 @@ async function pi(packet: Record<string, unknown>) {
   }
   const failure = packet.type === 'abort' ? 'aborted' : 'error';
   const stopReason = prompt === 'cancel' || prompt === 'error' ? failure : 'stop';
-  const reply = prompt === 'silent' ? { type: 'silent' } : { type: 'reply', content: 'OK' };
+  const reply = probeAnswer(prompt);
   const content = [
     { type: 'thinking' },
     { type: 'text', text: '' },
@@ -261,9 +284,7 @@ function agy({ id, method, params }: Record<string, unknown>) {
       if (content.endsWith('quota')) {
         chunk('s', 'Quota reached');
       } else {
-        const answer = content.endsWith('silent')
-          ? { type: 'silent' }
-          : { type: 'reply', content: 'OK' };
+        const answer = probeAnswer(content);
         chunk('s', '{');
         chunk('s', JSON.stringify(answer).slice(1));
       }
@@ -285,6 +306,18 @@ function agy({ id, method, params }: Record<string, unknown>) {
 }
 
 async function main() {
+  appendFileSync(
+    'tool-flags',
+    `${JSON.stringify(
+      process.argv
+        .slice(2)
+        .filter((arg) =>
+          ['--sandbox', '--dangerously-skip-permissions', '--no-tools', '--tools', 'bash'].includes(
+            arg,
+          ),
+        ),
+    )}\n`,
+  );
   appendFileSync('children', `${process.pid}\n`);
   for await (const line of createInterface({ input: process.stdin })) {
     const packet = JSON.parse(line);
