@@ -9,13 +9,19 @@
 
 ## Design
 
-- Prefer the simplest solution that meets the current requirements. Use Node.js built-ins when they suffice.
-- Add abstractions only when they solve a concrete problem.
-- Keep the implementation and its design document consistent. Update both when a contract changes.
+- Keep the core small. Use the simplest solution that meets a current need. Prefer Node.js built-ins.
+- Respect [module boundaries](docs/development.md#module-boundaries). Use registration when several callers would otherwise select the same implementation.
+- Prefer durable messages and asynchronous events. Allow eventual consistency when intermediate states are safe.
+- Avoid locks where possible. Use short transactions when partial writes would break an invariant.
+- Optimize only after observing a problem through user experience or measurements. Compare the same workload before and after.
+- Choose consistent, descriptive names and straightforward control flow. Omit redundant comments. Explain only non-obvious reasons.
+- Keep common CLI tasks short. Use names in operator workflows, show meaningful progress and give an actionable recovery step.
+- Update the relevant design document when a contract changes. Keep each change and its tests focused on one problem.
 
 ## Verification
 
 - Cover behavior changes with tests, including relevant failure paths.
+- Enforce objective rules in lint or tests. Use review for trade-offs and readability. Avoid splitting code solely to satisfy a limit.
 - Run `npm run format` after editing and `npm run check` before handoff.
 - Run `npm run knip` when changing dependencies or exports.
 

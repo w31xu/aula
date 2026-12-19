@@ -19,6 +19,10 @@ ordering with promises. For persistence, reopen a temporary database and
 check durable results. Use a child process when the claim depends on process
 exit or exclusive ownership.
 
+Keep decisions in their owning modules. When changing a command, exercise
+it as an operator and check both the output and exit status. For performance
+work, repeat the baseline measurement under the same conditions.
+
 Repeat for the requested scope. Run the checks in `AGENTS.md` before handoff.
 Mark a plan item complete only when its acceptance criteria have been
 verified. Report any remaining gaps and which checks passed.

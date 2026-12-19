@@ -19,6 +19,12 @@ caller sees the receipt, check both deduplication and eventual scheduling.
 Before adding a mechanism, try removing a state, branch, or dependency.
 Recommend removal only if the simpler version preserves the required guarantees.
 
+Check the decisions relevant to the diff. Can one module own a choice now
+repeated across callers? What invariant needs each lock or transaction?
+Could a clearer name eliminate a comment or a helper? Can an operator
+identify the blocked agent and recover without resending? For performance
+claims, compare the same workload before and after.
+
 Lead with the most consequential findings. For each, cite the relevant
 location, show the triggering sequence and impact, and suggest the smallest
 correction or a test that would settle the question. Separate confirmed

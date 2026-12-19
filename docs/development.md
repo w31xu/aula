@@ -25,6 +25,29 @@ Copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`
 and edit the backend settings. See [Configuration](design/configuration.md) for the file format and
 diagnostic output. The offline check requires no running services.
 
+## Module boundaries
+
+Keep provider and operator choices outside the actor runtime. Register
+concrete backends in the server. The CLI talks to the server over the
+[local protocol](design/server.md#local-protocol).
+
+| Module | Allowed dependencies within Aula |
+| --- | --- |
+| Actor | Its own code, logging and failure types |
+| Agent | Its own code, the actor runtime and types, and shared utilities |
+| Server | Its own code, actors, agents, the protocol and shared utilities |
+| CLI | Its own code, the protocol and shared utilities |
+| Protocol | Types only from the actor runtime, actor types and shared utilities |
+
+Shared utilities cover diagnostics, configuration, request IDs and turn
+identity. Only actors, agents and the server may import `node:sqlite`.
+Use `import type` or `export type` for local declarations in the protocol.
+New modules can import their own files. Register cross-module dependencies
+in the import check. Use relative paths ending in `.ts` for local imports. The
+[import check](../scripts/check-imports.ts) covers `src/`, including
+type imports, re-exports and literal dynamic imports.
+Review whether each dependency belongs there even when lint permits it.
+
 ## npm scripts
 
 | Command | Purpose |
@@ -32,7 +55,7 @@ diagnostic output. The offline check requires no running services.
 | `npm start` | Run the [local server](design/server.md). Use `npm start -- --home PATH` to select an installation. |
 | `npm run dev` | Restart on source changes. |
 | `npm run format` | Format TypeScript and JSON and sort imports in place. |
-| `npm run lint` | Check formatting, imports, Biome rules and the TOML example. Warnings fail the check. |
+| `npm run lint` | Check formatting, imports, Biome rules, module boundaries and the TOML example. Warnings fail the check. |
 | `npm run typecheck` | Run strict TypeScript checks without emitting files. |
 | `npm run verify` | Run lint and type checking. |
 | `npm test` | Run Node.js tests matching `test/**/*.test.ts`. |
