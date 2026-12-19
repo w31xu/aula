@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../types.ts';
 import { transact } from './database.ts';
+import { finish } from './results.ts';
 
 export function readMessage(db: DatabaseSync, id: string) {
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
@@ -13,6 +14,8 @@ export function readMessage(db: DatabaseSync, id: string) {
     sender: row.sender_id === null ? null : Object.freeze({ id: String(row.sender_id) }),
     content: String(row.content),
     createdAt: Number(row.created_at),
+    ...(row.local_input === null ? {} : { localInputId: String(row.local_input) }),
+    ...(row.outcome === null ? {} : { outcome: row.outcome as NonNullable<Message['outcome']> }),
     ...(row.causation_id === null ? {} : { causationId: String(row.causation_id) }),
     ...(row.in_reply_to === null ? {} : { inReplyTo: String(row.in_reply_to) }),
   });
@@ -24,7 +27,7 @@ export function createDeliveries(db: DatabaseSync) {
     SELECT a.behavior_key, d.status, d.message_id
     FROM deliveries d JOIN actors a ON a.id = d.actor_id
     WHERE d.actor_id = ? AND a.status = 'enabled'
-      AND d.status NOT IN ('completed', 'discarded')
+      AND d.status NOT IN ('completed', 'discarded','deferred')
     ORDER BY d.sequence LIMIT 1
   `);
   const claim = db.prepare(`
@@ -32,11 +35,6 @@ export function createDeliveries(db: DatabaseSync) {
     WHERE message_id = ? AND status = 'pending'
       AND EXISTS (SELECT 1 FROM actors WHERE id = deliveries.actor_id AND status = 'enabled')
   `);
-  const complete = db.prepare(`
-    UPDATE deliveries SET status = 'completed', reply = ?, revision = revision + 1
-    WHERE message_id = ? AND status = 'processing'
-  `);
-
   function pending(actorId: string) {
     const delivery = head.get(actorId);
     if (delivery?.status !== 'pending') {
@@ -69,9 +67,7 @@ export function createDeliveries(db: DatabaseSync) {
       );
     },
     acknowledge(id: string, reply: string | null) {
-      if (transact(db, () => complete.run(reply, id).changes) !== 1) {
-        throw new Error('Expected a processing delivery');
-      }
+      return transact(db, () => finish(db, id, 'completed', reply));
     },
   };
 }

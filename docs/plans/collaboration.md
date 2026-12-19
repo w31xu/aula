@@ -64,16 +64,16 @@ JSON, missing arguments, and help for each command.
 
 ## 3. Reserve and deliver collaboration results
 
-- [ ] Define collaboration requests, local input references, and results
+- [x] Define collaboration requests, local input references, and results
   in the initial SQLite schema. Include `deferred` in the delivery status
   constraint and exclude it from the mailbox index and head queries.
   Phase 4 enables deferral. Preserve ordinary
   [final delivery](../design/actor-runtime.md#complete).
-- [ ] In the send transaction, charge the receiver's ordinary capacity
+- [x] In the send transaction, charge the receiver's ordinary capacity
   and reserve the sender's result slot. Reconstruct both counts from
   durable records. Return both in `GET /agents/:id` and display them in
   plain text and JSON from `aula inspect NAME`.
-- [ ] Commit request completion and its one correlated result together.
+- [x] Commit request completion and its one correlated result together.
   Cover replies, silent completion, operator confirmation, and discard.
   Only the runtime may use a reservation. Enqueue in FIFO order even for
   a stopped or failed sender. Release the slot on committed consumption.

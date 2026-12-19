@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transact } from './database.ts';
 import { type Envelope, enqueue, recordOperation, refusal } from './messages.ts';
+import { consumeLate } from './results.ts';
 
 export type Prepared = Envelope & { id: string };
 
@@ -51,6 +52,7 @@ export function applyPrepared(db: DatabaseSync, input: string, capacity: number)
   db.prepare(`
       UPDATE deliveries SET status = 'completed', rejection_reason = NULL, revision = revision + 1 WHERE message_id = ?
     `).run(input);
+  consumeLate(db, input);
   return receiver;
 }
 

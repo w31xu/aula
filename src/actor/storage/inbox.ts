@@ -5,6 +5,7 @@ import type { ActorRef, Message, Outgoing, Receipt } from '../types.ts';
 import { transact } from './database.ts';
 import { readMessage } from './deliveries.ts';
 import { enqueue, recordOperation, refusal, snapshot, validate } from './messages.ts';
+import { outstanding } from './results.ts';
 
 type Options = {
   behaviorKeys: ReadonlySet<string>;
@@ -38,6 +39,21 @@ function identity(kind: string, key: string, input?: Message) {
   return JSON.stringify(input ? ['internal', input.id, kind, key] : ['external', kind, key]);
 }
 
+function reserve(
+  db: DatabaseSync,
+  input: Message,
+  envelope: ReturnType<typeof snapshot>,
+  limit: number,
+) {
+  if (envelope.inReplyTo !== null || input.receiver.id === envelope.receiver) {
+    throw new ConflictError('Invalid collaboration request');
+  }
+  if (outstanding(db, input.receiver.id) >= limit) {
+    throw new ConflictError('No result capacity');
+  }
+  return input.id;
+}
+
 export function createInbox(db: DatabaseSync, options: Options) {
   const { mailboxCapacity, maxContentBytes } = options;
   const behaviorKeys = new Set(options.behaviorKeys);
@@ -66,10 +82,10 @@ export function createInbox(db: DatabaseSync, options: Options) {
     });
   }
 
-  function send(requestId: string, message: Outgoing, input?: Message): Receipt {
+  function send(requestId: string, message: Outgoing, input?: Message, isRequest = false): Receipt {
     const envelope = snapshot(message);
     const { receiver, content, inReplyTo } = envelope;
-    const key = identity('send', requestId, input);
+    const key = identity(isRequest ? 'request' : 'send', requestId, input);
     const id = randomUUID();
     const receipt = accept(db, key, JSON.stringify([receiver, content, inReplyTo]), () => {
       checkAdmission(input);
@@ -79,6 +95,10 @@ export function createInbox(db: DatabaseSync, options: Options) {
         throw new ConflictError(`Mailbox is ${reason}`);
       }
       const cause = input && { id: input.id, sender: input.receiver.id };
+      if (input && isRequest) {
+        const localInputId = reserve(db, input, envelope, mailboxCapacity);
+        return enqueue(db, envelope, id, { id: input.id, sender: input.receiver.id, localInputId });
+      }
       return enqueue(db, envelope, id, cause);
     });
     options.onSend?.(receiver);

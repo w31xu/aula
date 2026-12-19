@@ -99,11 +99,10 @@ function completion(
   wake: (id: string) => void,
 ) {
   return (message: Message, output?: Envelope | string) => {
-    if (typeof output !== 'object') {
-      deliveries.acknowledge(message.id, output ?? null);
-      return;
-    }
-    const receiver = deliver(message.id, output);
+    const receiver =
+      typeof output === 'object'
+        ? deliver(message.id, output)
+        : deliveries.acknowledge(message.id, output ?? null);
     if (receiver !== undefined) {
       wake(receiver);
     }

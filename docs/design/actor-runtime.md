@@ -34,6 +34,7 @@ type Message = Readonly<
 type ActorContext = Readonly<{
   self: ActorRef;
   signal: AbortSignal;
+  request: (operationKey: string, message: Outgoing) => Receipt;
   send: (operationKey: string, message: Outgoing) => Receipt;
   spawn: (operationKey: string, behaviorKey: string) => ActorRef;
 }>;
@@ -92,7 +93,7 @@ request being answered with `inReplyTo`. Deliver a frozen copy, including
 nested references.
 
 The [collaboration proposal](collaboration.md#reserving-room-for-results)
-extends admission for agent requests. It reserves space at the sender
+uses `context.request` for agent requests. It reserves space at the sender
 for the eventual result while preserving FIFO order. A reserved result
 can enter a stopped or failed actor's mailbox. See the proposed
 [completion rules](collaboration.md#completion-and-recovery) for atomic
@@ -257,7 +258,7 @@ is available. Freeing space alone never retries a recorded rejection.
 ## Operations
 
 - `inspect()` lists all persisted actors, including stopped and failed ones.
-  `inspect(id)` adds failure reason, head, pending count, occupancy, and limit.
+  `inspect(id)` adds failure reason, head, pending count, ordinary occupancy, outstanding results, and limit.
 - Write one JSON object per runtime failure to stderr with `level` set to
   `error`, a fixed `operation` and `reason`, and actor and message IDs when
   available. Exclude payloads, raw exceptions, and stacks.

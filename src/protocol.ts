@@ -14,6 +14,9 @@ export type AgentSummary = {
 export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
   ReturnType<typeof resolveAgentConfig> & {
+    occupancy: number;
+    outstanding: number;
+    limit: number;
     workspace: string;
     bot?: string | null;
     workers?: string[];

@@ -15,6 +15,8 @@ export type Message = Readonly<
     sender: ActorRef | null;
     createdAt: number;
     causationId?: string;
+    localInputId?: string;
+    outcome?: 'reply' | 'silent' | 'discarded';
   }
 >;
 
@@ -22,6 +24,7 @@ export type ActorContext = Readonly<{
   self: ActorRef;
   signal: AbortSignal;
   send: (operationKey: string, message: Outgoing) => Receipt;
+  request: (operationKey: string, message: Outgoing) => Receipt;
   spawn: (operationKey: string, behaviorKey: string) => ActorRef;
 }>;
 

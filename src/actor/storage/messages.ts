@@ -48,8 +48,8 @@ export function refusal(db: DatabaseSync, id: string, capacity: number) {
   }
   const count = db
     .prepare(`
-    SELECT count(*) AS size FROM deliveries
-    WHERE actor_id = ? AND status NOT IN ('completed', 'discarded')
+    SELECT count(*) AS size FROM deliveries JOIN messages ON id=message_id
+    WHERE outcome IS NULL AND actor_id = ? AND status NOT IN ('completed', 'discarded','deferred')
   `)
     .get(id);
   if (Number(count?.size) >= capacity) {
@@ -62,13 +62,23 @@ export function enqueue(
   db: DatabaseSync,
   envelope: Envelope,
   id: string,
-  input?: { id: string; sender: string },
+  input?: { id: string; sender: string; localInputId?: string; outcome?: string },
 ): Receipt {
   const { receiver, content, inReplyTo } = envelope;
   db.prepare(`
-    INSERT INTO messages (id, receiver_id, content, created_at, in_reply_to, sender_id, causation_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, receiver, content, Date.now(), inReplyTo, input?.sender ?? null, input?.id ?? null);
+    INSERT INTO messages (id, receiver_id, content, created_at, in_reply_to, sender_id, causation_id,local_input,outcome)
+    VALUES (?, ?, ?, ?, ?, ?, ?,?,?)
+  `).run(
+    id,
+    receiver,
+    content,
+    Date.now(),
+    inReplyTo,
+    input?.sender ?? null,
+    input?.id ?? null,
+    input?.localInputId ?? null,
+    input?.outcome ?? null,
+  );
   const row = db
     .prepare(`
     INSERT INTO deliveries (message_id, actor_id, sequence)

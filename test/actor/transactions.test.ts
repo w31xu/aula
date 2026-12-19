@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { createRuntime } from '../../src/actor/runtime.ts';
+import type { BehaviorFactory } from '../../src/actor/types.ts';
 
 function setup(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'aula-tx-'));
@@ -132,4 +133,41 @@ test('unreadable confirmation stops work even if readback reports a transient er
   await tick();
   await reopened.shutdown();
   assert.deepEqual(calls, ['saved']);
+});
+
+test('a collaboration result commits once when confirmation is lost', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'aula-result-'));
+  const database = join(dir, 'test.db');
+  const behaviors: Record<string, BehaviorFactory> = {
+    caller: () => async (_, ctx) => {
+      ctx.request('one', { receiver: worker, content: 'ask' });
+      throw new Error('held');
+    },
+    worker: () => async () => ({ type: 'reply', content: 'answer' }),
+  };
+  const runtime = createRuntime({ database, behaviors });
+  t.after(async () => {
+    await runtime.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const caller = runtime.spawn('c', 'caller');
+  const worker = runtime.spawn('w', 'worker');
+  let lost = 0;
+  intercept(t, (connection, commit) => {
+    const result = connection.prepare('SELECT id FROM messages WHERE outcome IS NOT NULL').get();
+    commit();
+    if (result) {
+      lost++;
+      throw sqliteError(10);
+    }
+  });
+  runtime.send('req', { receiver: caller, content: 'start' });
+  await tick();
+  await tick();
+  assert.equal(lost, 1);
+  await runtime.shutdown();
+  const db = new DatabaseSync(database);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE outcome='reply'").get()?.n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM outstanding').get()?.n, 1);
+  db.close();
 });

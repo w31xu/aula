@@ -3,6 +3,7 @@ import type { ActorRef, Receipt } from '../types.ts';
 import { transact } from './database.ts';
 import { readMessage } from './deliveries.ts';
 import { applyPrepared, type Prepared } from './final.ts';
+import { finish, outstanding } from './results.ts';
 
 export type Decision = 'complete' | 'retry' | 'discard' | 'reapply';
 
@@ -14,9 +15,9 @@ type Hooks = {
 
 const HEADS = `
   SELECT * FROM deliveries AS d
-  WHERE status NOT IN ('completed','discarded')
+  WHERE status NOT IN ('completed','discarded','deferred')
   AND sequence = (SELECT min(sequence) FROM deliveries
-    WHERE actor_id = d.actor_id AND status NOT IN ('completed','discarded'))
+    WHERE actor_id = d.actor_id AND status NOT IN ('completed','discarded','deferred'))
 `;
 
 function summary(db: DatabaseSync) {
@@ -38,8 +39,8 @@ function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean)
   const head = db.prepare(`${HEADS} AND actor_id=?`).get(id);
   const reason = head?.rejection_reason == null ? null : String(head.rejection_reason);
   const counts = db
-    .prepare(`SELECT count(*) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
-    FROM deliveries WHERE actor_id=? AND status NOT IN ('completed','discarded')`)
+    .prepare(`SELECT count(*) FILTER (WHERE outcome IS NULL) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
+    FROM deliveries JOIN messages ON id=message_id WHERE actor_id=? AND status NOT IN ('completed','discarded','deferred')`)
     .get(id);
   return {
     id,
@@ -55,6 +56,7 @@ function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean)
     },
     pending: Number(counts?.pending),
     occupancy: Number(counts?.occupancy),
+    outstanding: outstanding(db, id),
     limit,
   };
 }
@@ -120,6 +122,18 @@ function validate(status: string, decision: Decision) {
 
 type Resolution = { id: string; revision: number; decision: Decision };
 
+function checkedActor(db: DatabaseSync, hooks: Hooks, { id, revision, decision }: Resolution) {
+  const head = db.prepare(`${HEADS} AND message_id=?`).get(id);
+  if (!head || head.revision !== revision) {
+    throw new Error('Stale delivery revision');
+  }
+  const actor = String(head.actor_id);
+  if (hooks.isRunning(actor)) {
+    throw new Error('Cannot resolve an active turn');
+  }
+  validate(String(head.status), decision);
+  return actor;
+}
 function resolve(
   db: DatabaseSync,
   limit: number,
@@ -127,24 +141,22 @@ function resolve(
   { id, revision, decision }: Resolution,
 ) {
   const result = transact(db, () => {
-    const head = db.prepare(`${HEADS} AND message_id=?`).get(id);
-    if (!head || head.revision !== revision) {
-      throw new Error('Stale delivery revision');
-    }
-    const actor = String(head.actor_id);
-    if (hooks.isRunning(actor)) {
-      throw new Error('Cannot resolve an active turn');
-    }
-    validate(String(head.status), decision);
+    const actor = checkedActor(db, hooks, { id, revision, decision });
     if (decision === 'reapply') {
       return { actor, receiver: applyPrepared(db, id, limit) };
     }
     if (decision !== 'complete') {
       hooks.discard(actor);
     }
-    const next = { retry: 'pending', discard: 'discarded', complete: 'completed' }[decision];
-    db.prepare(`UPDATE deliveries SET status=?, rejection_reason=NULL, prepared_output=NULL,
-      revision=revision+1 WHERE message_id=?`).run(next, id);
+    if (decision !== 'retry') {
+      return {
+        actor,
+        receiver: finish(db, id, decision === 'complete' ? 'completed' : 'discarded', null),
+      };
+    }
+
+    db.prepare(`UPDATE deliveries SET status='pending', rejection_reason=NULL, prepared_output=NULL,
+      revision=revision+1 WHERE message_id=?`).run(id);
     return { actor, receiver: undefined };
   });
   hooks.wake(result.actor);

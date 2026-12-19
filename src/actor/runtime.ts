@@ -40,6 +40,10 @@ function createContext(
   const context: ActorContext = {
     self: input.receiver,
     signal: controller.signal,
+    request(key, message) {
+      check();
+      return inbox.send(key, message, input, true);
+    },
     spawn(key, behaviorKey) {
       check();
       return inbox.spawn(key, behaviorKey, input);
@@ -58,6 +62,33 @@ function createContext(
   };
 }
 
+function translate(
+  result: Awaited<ReturnType<Behavior>>,
+  message: Message,
+  maxContentBytes: number,
+) {
+  if (result === undefined) {
+    return { success: true } as const;
+  }
+  if ('type' in result) {
+    const { type, content } = result;
+    if (type !== 'reply' || 'receiver' in result) {
+      throw new Error('Invalid reply');
+    }
+    validateContent(content, maxContentBytes);
+    const output =
+      message.sender === null || message.localInputId !== undefined
+        ? content
+        : { receiver: message.sender.id, content, inReplyTo: message.id };
+    return { success: true, output } as const;
+  }
+  if (message.localInputId !== undefined) {
+    throw new Error('Expected a collaboration result');
+  }
+  const output = snapshot(result);
+  validate(output, maxContentBytes);
+  return { success: true, output } as const;
+}
 async function invoke(
   behavior: Behavior,
   message: Message,
@@ -67,24 +98,7 @@ async function invoke(
   try {
     const result = await behavior(message, turn.context);
     turn.expire();
-    if (result === undefined) {
-      return { success: true } as const;
-    }
-    if ('type' in result) {
-      const { type, content } = result;
-      if (type !== 'reply' || 'receiver' in result) {
-        throw new Error('Invalid reply');
-      }
-      validateContent(content, maxContentBytes);
-      const output =
-        message.sender === null
-          ? content
-          : { receiver: message.sender.id, content, inReplyTo: message.id };
-      return { success: true, output } as const;
-    }
-    const output = snapshot(result);
-    validate(output, maxContentBytes);
-    return { success: true, output } as const;
+    return translate(result, message, maxContentBytes);
   } catch (error) {
     turn.expire();
     const reason = turn.context.signal.aborted ? 'handler_timeout' : failureReason(error);

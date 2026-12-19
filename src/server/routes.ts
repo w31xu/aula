@@ -34,10 +34,13 @@ function lifecycle(registry: Registry, runtime: Runtime) {
   function inspect(id: string): AgentDetails {
     const agent = agents.get(id);
     const { botId: _, ...definition } = agent;
-    const { status, reason } = runtime.inspect(id);
+    const { status, reason, occupancy, outstanding, limit } = runtime.inspect(id);
     const { sessionId, reference } = bindings.read(id);
     return {
       ...definition,
+      occupancy,
+      outstanding,
+      limit,
       ...registry.links.details(agent),
       status,
       reason,
