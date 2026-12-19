@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { stringify } from 'smol-toml';
+import { loadConfig, resolveAgentConfig, resolvePaths } from '../src/config.ts';
+
+function setup(t: TestContext) {
+  const home = mkdtempSync(join(tmpdir(), 'aula-config-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = join(home, 'config.toml');
+  const backends = { codex: { model: 'model-a', workspace: home } };
+  return {
+    home,
+    file,
+    backends,
+    write(value: object) {
+      writeFileSync(file, stringify(value));
+    },
+  };
+}
+
+test('effective values are immutable and diagnostics distinguish explicit defaults', (t) => {
+  const { home, backends, write } = setup(t);
+  write({ backends });
+  const first = loadConfig(home);
+  assert.equal(first.values.concurrency, 1);
+  assert.equal(first.sources['runtime.concurrency'], 'default');
+  assert.equal(first.sources['backends.codex.workspace'], 'file');
+  assert.deepEqual(first.values.backends, backends);
+  assert.ok(Object.isFrozen(first.values.backends.codex));
+  assert.ok(Object.isFrozen(first.values.backends));
+  assert.ok(Object.isFrozen(first.values));
+  assert.ok(Object.isFrozen(first.paths));
+  assert.ok(Object.isFrozen(first.sources));
+  assert.equal(first.paths.database, join(home, 'db', 'aula.db'));
+  assert.equal('sessions' in first.paths, false);
+  write({ backends, runtime: { concurrency: 1 } });
+  assert.equal(loadConfig(home).sources['runtime.concurrency'], 'file');
+  assert.equal(first.sources['runtime.concurrency'], 'default');
+});
+
+test('configuration errors identify invalid fields without printing input', (t) => {
+  const { home, file, backends, write } = setup(t);
+  assert.throws(() => loadConfig(home), /config\.toml/);
+  writeFileSync(file, 'not-toml');
+  assert.throws(() => loadConfig(home), /Invalid TOML/);
+  for (const [config, key] of [
+    [{ backends, runtime: new Date() }, 'runtime'],
+    [{ backends, concurrency: 2 }, 'config.toml'],
+    [{ backends, runtime: { handlerTimeoutMs: 5 } }, 'runtime'],
+    [{}, 'backends'],
+    [{ backends: {} }, 'backends'],
+    [{ backends: { unsupported: {} } }, 'backends'],
+    [{ backends, extra: 'private text' }, 'config.toml'],
+    [{ backends: { pi: {} } }, 'backends.pi.model'],
+    [{ backends: { agy: { ...backends.codex, model: ' ' } } }, 'backends.agy.model'],
+    [{ backends: { pi: { ...backends.codex, extra: true } } }, 'backends.pi'],
+    [{ backends: { pi: { model: 'test', workspace: 'relative' } } }, 'backends.pi.workspace'],
+    [{ backends: { codex: { model: 'test', workspace: file } } }, 'backends.codex.workspace'],
+    [
+      { backends: { agy: { model: 'test', workspace: join(home, 'missing') } } },
+      'backends.agy.workspace',
+    ],
+    ...[0, -1, 1.5, false, 'private text', Number.MAX_SAFE_INTEGER + 1].map(
+      (concurrency) => [{ backends, runtime: { concurrency } }, 'runtime.concurrency'] as const,
+    ),
+  ] as const) {
+    write(config);
+    assert.throws(
+      () => loadConfig(home),
+      (error: Error) => {
+        assert.ok(error.message.includes(file) && error.message.includes(key), error.message);
+        assert.doesNotMatch(error.message, /private text/);
+        return true;
+      },
+    );
+  }
+});
+
+test('installation paths need no configuration or database', (t) => {
+  const { home, file } = setup(t);
+  assert.equal(resolvePaths().home, join(homedir(), '.aula'));
+  const relativeHome = relative(process.cwd(), home);
+  const paths = resolvePaths(relativeHome);
+  assert.throws(() => loadConfig(relativeHome), /Cannot read configuration/);
+  assert.deepEqual(paths, {
+    home,
+    file,
+    database: join(home, 'db', 'aula.db'),
+    socket: join(home, 'aula.sock'),
+  });
+  writeFileSync(file, 'invalid');
+  assert.deepEqual(resolvePaths(relativeHome), paths);
+  assert.throws(() => loadConfig(relativeHome), /Invalid TOML/);
+});
+
+test('agent settings use the snapshot and validate the selected workspace at creation', (t) => {
+  const { home, file, backends, write } = setup(t);
+  write({ backends });
+  const { values } = loadConfig(home);
+  write({ backends: { pi: backends.codex } });
+  const defaults = resolveAgentConfig(values, { backend: 'codex' });
+  assert.deepEqual(defaults, { backend: 'codex', ...backends.codex, instructions: '' });
+  assert.ok(Object.isFrozen(defaults));
+  const override = { backend: 'codex', workspace: tmpdir(), instructions: 'Review.' };
+  assert.deepEqual(resolveAgentConfig(values, override), { ...override, model: 'model-a' });
+  assert.deepEqual(values.backends, backends);
+  for (const backend of ['pi', 'constructor', '__proto__']) {
+    assert.throws(() => resolveAgentConfig(values, { backend }), /backend/);
+  }
+  for (const workspace of ['relative', file, join(home, 'missing')]) {
+    assert.throws(() => resolveAgentConfig(values, { backend: 'codex', workspace }), /workspace/);
+  }
+  rmSync(home, { recursive: true });
+  assert.throws(() => resolveAgentConfig(values, { backend: 'codex' }), /workspace/);
+});
+
+test('agent settings reject malformed creation options from JSON', (t) => {
+  const { home, backends, write } = setup(t);
+  write({ backends });
+  const { values } = loadConfig(home);
+  for (const json of ['{"backend":["codex"]}', '{"backend":null}', '{"backend":{"toString":0}}']) {
+    assert.throws(() => resolveAgentConfig(values, JSON.parse(json)), /backend/);
+  }
+  for (const instructions of [null, 42, 'invalid\0text']) {
+    const json = JSON.stringify({ backend: 'codex', instructions });
+    assert.throws(() => resolveAgentConfig(values, JSON.parse(json)), /instructions/);
+  }
+});
+
+test('loads TOML only and rejects duplicates without leaking source lines', (t) => {
+  const { home, file } = setup(t);
+  writeFileSync(join(home, 'config.json'), '{}');
+  assert.throws(() => loadConfig(home), /Cannot read configuration/);
+  writeFileSync(file, '[runtime]\nconcurrency = 2\nconcurrency = "private text"');
+  assert.throws(() => loadConfig(home), { message: `${file}: Invalid TOML` });
+});

@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "aula": "./src/cli/main.ts"
+  },
   "engines": {
     "node": "26.x"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/main.ts",
-    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
     "format": "biome check --write --linter-enabled=false .",
-    "lint": "biome check . --error-on-warnings",
+    "lint": "biome check . --error-on-warnings && node scripts/check-config.ts",
     "typecheck": "tsc --noEmit",
     "verify": "npm run lint && npm run typecheck",
     "test": "node --test \"test/**/*.test.ts\"",
@@ -24,5 +27,8 @@
     "@types/node": "^26.6.12",
     "knip": "5.64.2",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
   }
 }

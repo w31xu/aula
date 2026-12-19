@@ -1,0 +1,126 @@
+import { readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { parse } from 'smol-toml';
+
+type Backend = Readonly<{ model: string; workspace: string }>;
+type Sources = Record<string, 'file' | 'default'>;
+
+export class ConfigError extends Error {}
+
+function fail(field: string, reason: string): never {
+  throw new ConfigError(`${field}: ${reason}`);
+}
+
+function read(file: string): unknown {
+  let data: string;
+  try {
+    data = readFileSync(file, 'utf8');
+  } catch {
+    return fail(file, 'Cannot read configuration');
+  }
+  try {
+    return parse(data);
+  } catch {
+    return fail(file, 'Invalid TOML');
+  }
+}
+
+function fields(value: unknown, path: string, keys: string[]) {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    value instanceof Date
+  ) {
+    return fail(path, 'Expected an object');
+  }
+  if (Object.keys(value).some((key) => !keys.includes(key))) {
+    return fail(path, `Unknown setting. Allowed keys: ${keys.join(', ')}`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function parseBackend(value: unknown, path: string): Backend {
+  const { model, workspace } = fields(value, path, ['model', 'workspace']);
+  if (typeof model !== 'string' || model.trim().length === 0 || model.includes('\0')) {
+    return fail(`${path}.model`, 'Expected a nonblank model name');
+  }
+  return Object.freeze({ model, workspace: directory(workspace, `${path}.workspace`) });
+}
+
+function directory(workspace: unknown, path: string) {
+  if (typeof workspace !== 'string' || !isAbsolute(workspace) || workspace.includes('\0')) {
+    return fail(path, 'Expected an absolute directory path');
+  }
+  try {
+    if (statSync(workspace).isDirectory()) {
+      return workspace;
+    }
+  } catch {
+    return fail(path, 'Cannot access directory');
+  }
+  return fail(path, 'Expected a directory');
+}
+
+export function resolvePaths(homePath = join(homedir(), '.aula')) {
+  const home = resolve(homePath);
+  return Object.freeze({
+    home,
+    file: join(home, 'config.toml'),
+    socket: join(home, 'aula.sock'),
+    database: join(home, 'db', 'aula.db'),
+  });
+}
+
+export function loadConfig(home?: string) {
+  const paths = resolvePaths(home);
+  const { file } = paths;
+  const input = fields(read(file), file, ['backends', 'runtime']);
+  const configured = fields(input.backends, `${file}.backends`, ['codex', 'pi', 'agy']);
+  if (Object.keys(configured).length === 0) {
+    return fail(`${file}.backends`, 'Configure at least one backend');
+  }
+  const sources: Sources = {};
+  const backends: Record<string, Backend> = {};
+  for (const [name, value] of Object.entries(configured)) {
+    const key = `backends.${name}`;
+    backends[name] = parseBackend(value, `${file}.${key}`);
+    sources[`${key}.model`] = 'file';
+    sources[`${key}.workspace`] = 'file';
+  }
+  const runtime = fields(input.runtime ?? {}, `${file}.runtime`, ['concurrency']);
+  const { concurrency = 1 } = runtime;
+  if (typeof concurrency !== 'number' || !Number.isSafeInteger(concurrency) || concurrency < 1) {
+    return fail(`${file}.runtime.concurrency`, 'Expected a positive safe integer');
+  }
+  sources['runtime.concurrency'] = Object.hasOwn(runtime, 'concurrency') ? 'file' : 'default';
+  const values = Object.freeze({ backends: Object.freeze(backends), concurrency });
+  return Object.freeze({ values, sources: Object.freeze(sources), paths });
+}
+
+type AgentOptions = { backend: string; workspace?: string; instructions?: string };
+
+export function resolveAgentConfig(
+  values: ReturnType<typeof loadConfig>['values'],
+  options: AgentOptions,
+) {
+  const { backend, instructions = '' } = options;
+  const configured =
+    typeof backend === 'string' &&
+    Object.hasOwn(values.backends, backend) &&
+    values.backends[backend];
+  if (!configured) {
+    return fail('backend', 'Expected a configured backend');
+  }
+  if (typeof instructions !== 'string' || instructions.includes('\0')) {
+    return fail('instructions', 'Expected text without null characters');
+  }
+  const { workspace = configured.workspace } = options;
+  return Object.freeze({
+    backend,
+    model: configured.model,
+    workspace: directory(workspace, 'workspace'),
+    instructions,
+  });
+}

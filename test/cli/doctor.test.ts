@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { stringify } from 'smol-toml';
+
+function run(...args: string[]) {
+  return spawnSync(process.execPath, ['src/cli/main.ts', ...args], { encoding: 'utf8' });
+}
+
+test('checks configuration offline without creating a socket or database', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'aula-doctor-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = join(home, 'config.toml');
+  const backends = { pi: { workspace: home, model: 'test-model' } };
+  writeFileSync(file, stringify({ backends }));
+  const result = run('doctor', 'configs', '--home', home);
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(result.stdout);
+  assert.deepEqual(config.values, { backends, concurrency: 1 });
+  assert.equal(config.sources['runtime.concurrency'], 'default');
+  assert.equal(config.sources['backends.pi.model'], 'file');
+  assert.deepEqual(readdirSync(home), ['config.toml']);
+});
+
+test('reports invalid settings without printing supplied values', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'aula-invalid-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, 'config.toml'), 'runtime.concurrency = "private text"');
+  const result = run('doctor', 'configs', '--home', home);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /config\.toml/);
+  assert.doesNotMatch(result.stderr, /private text/);
+  assert.equal(result.stdout, '');
+});
+
+test('rejects unexpected doctor arguments without echoing them', () => {
+  const result = run('doctor', 'private text');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Usage: aula doctor/);
+  assert.doesNotMatch(result.stderr, /private text/);
+  assert.equal(result.stdout, '');
+});
+
+for (const ARGS of [[], ['doctor'], ['doctor', 'configs']]) {
+  const COMMAND = ['aula', ...ARGS].join(' ');
+  test(`${COMMAND} shows the same help by default and with either help flag`, () => {
+    const result = run(...ARGS);
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, '');
+    assert.ok(result.stdout.startsWith(`Usage: ${COMMAND} `));
+    assert.match(result.stdout, /-h, --help/);
+    for (const flag of ['-h', '--help']) {
+      const help = run(...ARGS, flag);
+      assert.equal(help.status, 0);
+      assert.equal(help.stdout, result.stdout);
+      assert.equal(help.stderr, '');
+    }
+  });
+}
+
+test('help skips configuration checks even when a home is supplied', () => {
+  const result = run('doctor', 'configs', '--check', '--home=/missing', '-h');
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /--check/);
+  assert.match(result.stdout, /--home/);
+});
+
+test('rejects invalid options and operands with a usage error', () => {
+  for (const args of [['-c'], ['--unknown'], ['--home'], ['--home='], ['--', '--help']]) {
+    const result = run('doctor', 'configs', ...args);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Usage:/);
+  }
+});
+
+function checkDefault(user: string) {
+  return spawnSync(process.execPath, ['src/cli/main.ts', 'doctor', 'configs', '--check'], {
+    encoding: 'utf8',
+    env: {
+      // biome-ignore lint/style/useNamingConvention: Node uses HOME to locate the user directory.
+      HOME: user,
+    },
+  });
+}
+
+test('--check reads the default installation and reports explicit defaults', (t) => {
+  const user = mkdtempSync(join(tmpdir(), 'aula-user-'));
+  t.after(() => rmSync(user, { recursive: true, force: true }));
+  const home = join(user, '.aula');
+  mkdirSync(home);
+  const backends = { agy: { model: 'example', workspace: user } };
+  writeFileSync(join(home, 'config.toml'), stringify({ backends, runtime: { concurrency: 1 } }));
+  const result = checkDefault(user);
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.paths.home, home);
+  assert.equal(report.sources['runtime.concurrency'], 'file');
+  assert.equal(report.sources['backends.agy.workspace'], 'file');
+  assert.deepEqual(readdirSync(home), ['config.toml']);
+});
+
+test('--check rejects missing and malformed files in the default installation', (t) => {
+  const user = mkdtempSync(join(tmpdir(), 'aula-user-'));
+  t.after(() => rmSync(user, { recursive: true, force: true }));
+  const home = join(user, '.aula');
+  const missing = checkDefault(user);
+  assert.equal(missing.status, 1);
+  assert.equal(missing.stdout, '');
+  assert.match(missing.stderr, /Cannot read configuration/);
+  assert.deepEqual(readdirSync(user), []);
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), 'private text');
+  const malformed = checkDefault(user);
+  assert.equal(malformed.status, 1);
+  assert.equal(malformed.stdout, '');
+  assert.match(malformed.stderr, /Invalid TOML/);
+  assert.doesNotMatch(malformed.stderr, /private text/);
+});

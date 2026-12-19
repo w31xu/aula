@@ -5,6 +5,7 @@
 - Follow `biome.json` for style and complexity limits.
 - Write code, comments, and documentation in English. Use a single-line commit message in the form `type: description`.
 - Keep secrets out of logs, examples, tests, and version control.
+- Use TOML tables for configuration scope and snake_case for keys. Put units after the quantity and bounds (`min` or `max`) last. Keep `config.example.toml` complete.
 
 ## Design
 
