@@ -5,7 +5,7 @@ import { validateResult } from '../result.ts';
 import type { RunInput } from '../types.ts';
 
 export type Options = {
-  bindings: ReturnType<typeof createBindings>;
+  bindings: Pick<ReturnType<typeof createBindings>, 'read' | 'bind'>;
   workspace: string;
   model: string;
   executable?: string;

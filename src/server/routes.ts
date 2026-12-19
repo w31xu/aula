@@ -40,6 +40,9 @@ function lifecycle(registry: Registry, runtime: Runtime) {
     if (bindings.read(id).sessionId !== session) {
       throw new HttpError(409, 'Session changed');
     }
+    if (!Object.hasOwn(registry.behaviors, runtime.inspect(id).behaviorKey)) {
+      throw new HttpError(409, 'Missing behavior factory');
+    }
     await bindings.replaceSession(runtime, id);
   }
   async function change(id: string, action: string, body: HttpRequest['body']) {

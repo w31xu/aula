@@ -1,6 +1,7 @@
 import type { failureReason } from './failure.ts';
 
 type Failure =
+  | { operation: 'shutdown'; reason: 'shutdown_failure' }
   | { operation: 'factory'; reason: 'factory_failure' }
   | { operation: 'handler'; reason: ReturnType<typeof failureReason> | 'handler_timeout' }
   | { operation: 'storage'; reason: 'storage_failure' };

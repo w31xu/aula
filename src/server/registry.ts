@@ -62,18 +62,35 @@ function records(db: DatabaseSync) {
   };
 }
 
-export function createRegistry(db: DatabaseSync, values: Settings) {
+export function createRegistry(
+  db: DatabaseSync,
+  values: Settings,
+  getRuntime: () => Runtime | undefined,
+) {
   const agents = records(db);
   const bindings = createBindings(db);
   const factory: BehaviorFactory = (self) => {
-    const { backend, model, workspace, instructions } = agents.get(self.id);
+    const guard = getRuntime()?.guardStorage;
+    if (!guard) {
+      throw new Error('Runtime not initialized');
+    }
+    const get = guard(agents.get, (id) => [id]);
+    const { backend, model, workspace, instructions } = get(self.id);
     const adapter = ADAPTERS.get(backend);
     if (!adapter) {
       throw new Error('Unknown backend');
     }
-    return createAgentBehavior({ instructions, backend: adapter({ model, workspace, bindings }) })(
-      self,
-    );
+    return createAgentBehavior({
+      instructions,
+      backend: {
+        run(input) {
+          // Report a binding failure before asynchronous provider cleanup can yield.
+          const source = (): [string, string] => [self.id, input.message.id];
+          const store = { read: guard(bindings.read, source), bind: guard(bindings.bind, source) };
+          return adapter({ model, workspace, bindings: store }).run(input);
+        },
+      },
+    })(self);
   };
   function publish(runtime: Runtime, key: string) {
     const { id } = runtime.spawn(key, KEY);

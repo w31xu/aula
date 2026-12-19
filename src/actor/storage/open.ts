@@ -8,7 +8,7 @@ import { createInbox } from './inbox.ts';
 import type { Envelope } from './messages.ts';
 import { createRecovery } from './recovery.ts';
 
-function isStorageError(error: unknown) {
+export function isStorageError(error: unknown) {
   return (
     error instanceof UnknownCommitError ||
     (error instanceof Error && 'code' in error && error.code === 'ERR_SQLITE_ERROR')
@@ -167,6 +167,7 @@ export function openStorage(
       },
       candidates: deliveries.candidates(),
       shutdown,
+      guard,
       fail,
     };
   } catch (error) {

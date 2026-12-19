@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { ConflictError } from '../../failure.ts';
 import { transact } from './database.ts';
 
 export function createActors(
@@ -29,7 +30,7 @@ export function createActors(
         return;
       }
       if (!keys.has(String(actor.behavior_key))) {
-        throw new Error('Missing behavior factory');
+        throw new ConflictError('Missing behavior factory');
       }
       transact(db, () => db.prepare("UPDATE actors SET status = 'enabled' WHERE id = ?").run(id));
     },

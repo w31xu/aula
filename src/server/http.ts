@@ -75,7 +75,7 @@ async function readRequest(req: IncomingMessage): Promise<HttpRequest> {
 export function serve(
   server: Server,
   route: (request: HttpRequest) => unknown,
-  fail: () => Promise<void>,
+  onError: (error: unknown) => void,
 ) {
   server.on('request', async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -87,13 +87,13 @@ export function serve(
       const result = await route(input);
       res.end(JSON.stringify(result));
     } catch (error) {
-      if (req.aborted) {
-        return;
-      }
-      const problem = failure(error);
-      res.writeHead(problem.status).end(JSON.stringify({ error: problem.message }));
-      if (problem.status === 500) {
-        await fail();
+      try {
+        if (!req.aborted) {
+          const problem = failure(error);
+          res.writeHead(problem.status).end(JSON.stringify({ error: problem.message }));
+        }
+      } finally {
+        onError(error);
       }
     }
   });

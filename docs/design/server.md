@@ -209,7 +209,14 @@ On SIGINT or SIGTERM, stop admission and dispatch immediately. Drain live
 turns and management operations before closing the runtime. Leave pending
 work on disk. Release the socket before closing the connection so a new
 owner cannot lose its socket.
-On a fatal storage failure, stop serving and report the failure.
+A missing behavior factory rejects start and reset with HTTP 409 before
+changing the actor or session. Unexpected request errors return a generic
+HTTP 500 without stopping unrelated agents.
+The runtime, registry, and binding store share one SQLite connection.
+Use `runtime.guardStorage` for synchronous factory and binding operations
+inside turns. Report fatal database errors to `runtime.failStorage` even
+after a client disconnects. Stop dispatch and reject further storage
+operations immediately. Leave interrupted turns for recovery.
 
 ## Local protocol
 

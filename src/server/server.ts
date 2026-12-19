@@ -3,7 +3,9 @@ import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { createRuntime } from '../actor/runtime.ts';
 import { openDatabase } from '../actor/storage/database.ts';
+import { isStorageError } from '../actor/storage/open.ts';
 import { ConfigError, loadConfig } from '../config.ts';
+import { logFailure } from '../log.ts';
 import { serve } from './http.ts';
 import { createRegistry } from './registry.ts';
 import { routes } from './routes.ts';
@@ -32,10 +34,15 @@ export async function startServer(home?: string) {
   }
   function fail() {
     process.exitCode = 1;
-    return stop();
+    stop().catch(() => logFailure({ operation: 'shutdown', reason: 'shutdown_failure' }));
+  }
+  function onError(error: unknown) {
+    if (isStorageError(error)) {
+      runtime?.failStorage();
+    }
   }
   try {
-    const registry = createRegistry(db, values);
+    const registry = createRegistry(db, values, () => runtime);
     runtime = createRuntime({
       database: db,
       behaviors: registry.behaviors,
@@ -46,7 +53,7 @@ export async function startServer(home?: string) {
     });
     await registry.recover(runtime);
     api = routes(registry, runtime);
-    serve(server, api.route, fail);
+    serve(server, api.route, onError);
     await listen(server, paths.socket);
     runtime.activate();
     return stop;

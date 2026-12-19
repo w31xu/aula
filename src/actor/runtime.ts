@@ -100,7 +100,7 @@ function createRunner(
   const { inbox, deliveries } = storage;
   async function run(actorId: string) {
     const head = deliveries.pending(actorId);
-    if (!head) {
+    if (head === undefined) {
       return;
     }
     const { message, behaviorKey } = head;
@@ -183,6 +183,8 @@ export function createRuntime(options: RuntimeOptions) {
   return {
     activate: dispatcher.activate,
     stopDispatch: dispatcher.stop,
+    guardStorage: storage.guard,
+    failStorage: storage.fail,
     inspect: createInspector(storage),
     request: storage.request,
     recent: storage.recent,
