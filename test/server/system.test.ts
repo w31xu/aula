@@ -19,7 +19,7 @@ test('one installation resumes only until reset and retains results after retire
   assert.deepEqual(await f.stop('SIGINT'), [0, null]);
   const stop = await f.start();
   assert.equal(send('two').stdout, 'OK\n');
-  assert.equal(JSON.parse(f.cli('show', 'one').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'one').stdout).reply, 'OK');
   assert.equal(f.cli('reset', 'review').status, 0);
   assert.equal(send('three').stdout, 'OK\n');
   assert.equal(f.cli('remove', 'review').status, 0);
@@ -27,7 +27,7 @@ test('one installation resumes only until reset and retains results after retire
     events(f.paths.home).filter((x) => x.startsWith('thread/')),
     ['thread/start', 'thread/resume', 'thread/start'],
   );
-  assert.equal(JSON.parse(f.cli('show', 'two').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'two').stdout).reply, 'OK');
   assert.deepEqual(await stop(), [0, null]);
 });
 
@@ -36,7 +36,8 @@ test('abrupt exit holds interrupted turns and resumes only eligible inputs', asy
   const { home } = f.paths;
   const create = (name: string) =>
     JSON.parse(
-      f.cli('create', name, '--backend', 'codex', '--instructions', 'Review changes.').stdout,
+      f.cli('--json', 'create', name, '--backend', 'codex', '--instructions', 'Review changes.')
+        .stdout,
     );
   const other = create('other');
   create('disabled');
@@ -49,17 +50,17 @@ test('abrupt exit holds interrupted turns and resumes only eligible inputs', asy
     content: 'hello',
     agentId: other.id,
   });
-  assert.equal(JSON.parse(f.cli('show', 'interrupted').stdout).status, 'running');
-  assert.equal(JSON.parse(f.cli('show', 'queued').stdout).status, 'pending');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'interrupted').stdout).status, 'running');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'queued').stdout).status, 'pending');
   for (let i = 0; i < 200 && events(home).filter((x) => x === 'turn/start').length < 2; i++) {
     await delay(10);
   }
   assert.equal(events(home).filter((x) => x === 'turn/start').length, 2);
   await f.stop('SIGKILL');
   const stop = await f.start();
-  assert.equal(JSON.parse(f.cli('show', 'done').stdout).reply, 'OK');
-  assert.equal(JSON.parse(f.cli('show', 'blocked').stdout).reason, 'unknown_outcome');
-  assert.equal(JSON.parse(f.cli('inspect', 'disabled').stdout).status, 'stopped');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'done').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'blocked').stdout).reason, 'unknown_outcome');
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'disabled').stdout).status, 'stopped');
   assert.equal(f.cli('send', 'other', 'hello', '--id', 'queued').stdout, 'OK\n');
   assert.equal(events(home).filter((x) => x === 'turn/start').length, 3);
   await stop();
@@ -71,7 +72,7 @@ test('shutdown drains a live turn without claiming the next input', async (t) =>
   for (const content of ['paused', 'hello']) {
     await call(home, '/requests', 'POST', { requestId: content, content, agentId: f.agent.id });
   }
-  assert.equal(JSON.parse(f.cli('show', 'paused').stdout).status, 'running');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'paused').stdout).status, 'running');
   const exiting = f.stop();
   for (let i = 0; i < 100 && existsSync(socket); i++) {
     await delay(10);
@@ -103,7 +104,7 @@ test('fatal storage failures stop admission, omit sensitive data and hold the in
   assert.doesNotMatch(stop.logs(), /private/);
   assert.equal(f.cli('list', '--all').status, 1);
   const close = await f.start();
-  assert.equal(JSON.parse(f.cli('show', 'lost').stdout).status, 'blocked');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'lost').stdout).status, 'blocked');
   await close();
 });
 
@@ -129,6 +130,7 @@ test('shutdown stops dispatch while another agent is still being reset', async (
   mkdirSync(workspace);
   const other = JSON.parse(
     f.cli(
+      '--json',
       'create',
       'other',
       '--backend',

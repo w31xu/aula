@@ -14,7 +14,7 @@ test('a local server owns the installation and recovers a stale socket', {
   assert.equal(statSync(f.paths.socket).mode & 0o777, 0o600);
   assert.equal(f.rejected().status, 1);
   writeFileSync(f.paths.file, 'invalid');
-  const list = f.cli('list', '--all');
+  const list = f.cli('--json', 'list', '--all');
   assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(JSON.parse(list.stdout), []);
   f.configure();

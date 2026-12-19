@@ -16,7 +16,7 @@ test('checks configuration offline without creating a socket or database', (t) =
   const file = join(home, 'config.toml');
   const backends = { pi: { workspace: home, model: 'test-model' } };
   writeFileSync(file, stringify({ backends }));
-  const result = run('doctor', 'configs', '--home', home);
+  const result = run('doctor', 'configs', '--home', home, '--json');
   assert.equal(result.status, 0, result.stderr);
   const config = JSON.parse(result.stdout);
   assert.deepEqual(config.values, { backends, concurrency: 1 });
@@ -78,13 +78,17 @@ test('rejects invalid options and operands with a usage error', () => {
 });
 
 function checkDefault(user: string) {
-  return spawnSync(process.execPath, ['src/cli/main.ts', 'doctor', 'configs', '--check'], {
-    encoding: 'utf8',
-    env: {
-      // biome-ignore lint/style/useNamingConvention: Node uses HOME to locate the user directory.
-      HOME: user,
+  return spawnSync(
+    process.execPath,
+    ['src/cli/main.ts', 'doctor', 'configs', '--check', '--json'],
+    {
+      encoding: 'utf8',
+      env: {
+        // biome-ignore lint/style/useNamingConvention: Node uses HOME to locate the user directory.
+        HOME: user,
+      },
     },
-  });
+  );
 }
 
 test('--check reads the default installation and reports explicit defaults', (t) => {

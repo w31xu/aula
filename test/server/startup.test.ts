@@ -39,7 +39,7 @@ test('a deleted workspace blocks the input without falling back to another direc
   );
   rmdirSync(workspace);
   assert.equal(f.cli('send', 'temporary', 'hello', '--id', 'missing').status, 1);
-  const result = JSON.parse(f.cli('show', 'missing').stdout);
+  const result = JSON.parse(f.cli('--json', 'show', 'missing').stdout);
   assert.equal(result.reason, 'handler_failure');
   assert.equal(existsSync(join(f.paths.home, 'events')), false);
   await f.stop();

@@ -11,9 +11,9 @@ import { dropResponse, installation, reviewer } from './fixture.ts';
 
 test('doctor resolves the observed head once without starting stopped agents', async (t) => {
   const f = await reviewer(t);
-  const held = () => JSON.parse(f.cli('doctor', 'held', '--agent', 'review').stdout);
+  const held = () => JSON.parse(f.cli('--json', 'doctor', 'held', '--agent', 'review').stdout);
   const resolve = (messageId: string, revision: number, decision: string) =>
-    f.cli('doctor', 'resolve', messageId, decision, '--revision', String(revision));
+    f.cli('--json', 'doctor', 'resolve', messageId, decision, '--revision', String(revision));
   assert.equal(f.cli('send', 'review', 'exit', '--id', 'broken').status, 1);
   assert.equal(f.cli('send', 'review', 'hello', '--id', 'later').status, 1);
   const [head] = held();
@@ -21,8 +21,8 @@ test('doctor resolves the observed head once without starting stopped agents', a
   assert.equal(head.message.content, 'exit');
   assert.deepEqual(head.decisions, ['retry', 'complete', 'discard']);
   const { id } = head.message;
-  assert.equal(JSON.parse(f.cli('show', 'later').stdout).head.id, id);
-  assert.deepEqual(JSON.parse(f.cli('doctor', 'held', '--all').stdout), [head]);
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'later').stdout).head.id, id);
+  assert.deepEqual(JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout), [head]);
   assert.equal(resolve(id, head.revision, 'reapply').status, 1);
   assert.equal(resolve(id, head.revision + 1, 'discard').status, 1);
   assert.equal(f.cli('stop', 'review').status, 0);
@@ -30,7 +30,7 @@ test('doctor resolves the observed head once without starting stopped agents', a
   assert.equal(JSON.parse(result.stdout).status, 'pending');
   assert.deepEqual(held(), []);
   assert.equal(f.cli('reset', 'review').status, 1);
-  assert.equal(JSON.parse(f.cli('inspect', 'review').stdout).status, 'stopped');
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'review').stdout).status, 'stopped');
   assert.equal(f.cli('start', 'review').status, 0);
   assert.equal(f.cli('send', 'review', 'exit', '--id', 'broken').status, 1);
   const [again] = held();
@@ -41,14 +41,14 @@ test('doctor resolves the observed head once without starting stopped agents', a
     revision: again.revision,
   });
   assert.equal(resolve(id, again.revision, 'retry').status, 1);
-  const completed = JSON.parse(f.cli('show', 'broken').stdout);
+  const completed = JSON.parse(f.cli('--json', 'show', 'broken').stdout);
   assert.equal(completed.status, 'completed');
   assert.equal(completed.reply, null);
   assert.equal(f.cli('send', 'review', 'hello', '--id', 'later').stdout, 'OK\n');
   assert.equal(f.cli('send', 'review', 'exit', '--id', 'another').status, 1);
   const [last] = held();
   assert.equal(resolve(last.message.id, last.revision, 'discard').status, 0);
-  const discarded = JSON.parse(f.cli('show', 'another').stdout);
+  const discarded = JSON.parse(f.cli('--json', 'show', 'another').stdout);
   assert.equal(discarded.status, 'discarded');
   assert.equal(discarded.reply, null);
   const events = readFileSync(join(f.paths.home, 'events'), 'utf8');
@@ -63,8 +63,8 @@ test('live turns cannot be resolved', async (t) => {
     content: 'paused',
     agentId: f.agent.id,
   });
-  assert.deepEqual(JSON.parse(f.cli('doctor', 'held', '--all').stdout), []);
-  assert.equal(JSON.parse(f.cli('show', 'live').stdout).status, 'running');
+  assert.deepEqual(JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout), []);
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'live').stdout).status, 'running');
   await assert.rejects(
     call(f.paths.home, `/holds/${receipt.id}`, 'POST', { revision: 1, decision: 'discard' }),
     /held/,
@@ -117,7 +117,7 @@ test('reapply reports a remaining refusal and delivers once after recovery', asy
   ).run(JSON.stringify(output));
   db.close();
   const stop = await f.start();
-  const held = () => JSON.parse(f.cli('doctor', 'held', '--all').stdout)[0];
+  const held = () => JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout)[0];
   const head = held();
   assert.deepEqual(head.decisions, ['reapply', 'discard']);
   const apply = (revision: number) =>
@@ -141,20 +141,20 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   const f = await reviewer(t);
   const writer = join(f.paths.home, 'writer');
   const send = () => f.cli('send', 'review', 'hello', '--id', 'second');
-  const show = () => JSON.parse(f.cli('show', 'second').stdout);
+  const show = () => JSON.parse(f.cli('--json', 'show', 'second').stdout);
   assert.equal(f.cli('send', 'review', 'hello').stdout, 'OK\n');
   writeFileSync(writer, '');
   const result = send();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /blocked session_in_use/);
+  assert.match(result.stderr, /blocked \(session_in_use\)/);
   assert.equal(show().reason, 'session_in_use');
-  assert.equal(JSON.parse(f.cli('inspect', 'review').stdout).reason, 'session_in_use');
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'review').stdout).reason, 'session_in_use');
   await f.stop();
   assert.match(f.stop.logs(), /session_in_use/);
   assert.doesNotMatch(result.stderr + f.stop.logs(), /thread-a|active writer/);
   unlinkSync(writer);
   const stop = await f.start();
-  const [head] = JSON.parse(f.cli('doctor', 'held', '--all').stdout);
+  const [head] = JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout);
   assert.equal(head.reason, 'session_in_use');
   assert.equal(head.attempt, 1);
   assert.equal(send().status, 1);
@@ -173,7 +173,7 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   assert.equal(events().filter((x) => x === 'turn/start').length, 2);
   writeFileSync(writer, 'thread private-detail already has an active writer');
   const other = f.cli('send', 'review', 'hello');
-  assert.match(other.stderr, /blocked handler_failure/);
+  assert.match(other.stderr, /blocked \(handler_failure\)/);
   await stop();
   assert.doesNotMatch(other.stderr + stop.logs(), /private-detail/);
 });

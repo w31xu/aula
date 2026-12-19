@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from '../config.ts';
 import { ClientError, call, identify } from './client.ts';
 import { doctor } from './doctor.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
+import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
 
 async function agentCommand({ command, values, args }: Args) {
@@ -82,7 +83,7 @@ async function main() {
     return;
   }
   const output = await execute(input);
-  process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+  process.stdout.write(`${formatResult(input, output)}\n`);
 }
 try {
   await main();

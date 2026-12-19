@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isValidRequestId } from '../request-id.ts';
-import { ClientError, call, identify } from './client.ts';
+import { ClientError, call, identify, Rejected } from './client.ts';
+import { checkRequest, guidance } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 
-type Result = { status: string; reply: string | null; reason?: string; head?: { id: string } };
+type Result = {
+  status: string;
+  reply: string | null;
+  reason?: string;
+  message: { id: string };
+  head?: { id: string; revision: number };
+};
 function lookup(home: string | undefined, id: string) {
   if (!isValidRequestId(id)) {
     throw new UsageError('show');
@@ -33,22 +40,66 @@ export async function send({ values, args }: Args) {
   }
   const agentId = await identify(home, name);
   process.stderr.write(`${requestId}\n`);
-  await call(home, '/requests', 'POST', { agentId, requestId, content });
+  await submit(home, { agentId, requestId, content });
   if (detach) {
-    process.stdout.write(`${requestId}\n`);
+    const output = values.json ? JSON.stringify({ requestId, status: 'accepted' }) : requestId;
+    process.stdout.write(`${output}\n`);
     return;
   }
-  let result = await lookup(home, requestId);
-  while (result.status === 'running' || result.status === 'pending') {
-    await delay(100);
-    result = await lookup(home, requestId);
+  const result = await waitForResult(home, requestId);
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   }
   if (result.status !== 'completed') {
-    throw new ClientError(
-      [result.status, result.reason, result.head?.id].filter(Boolean).join(' '),
-    );
+    throw new ClientError(diagnostic(home, result));
   }
-  if (result.reply !== null) {
+  if (!values.json && result.reply !== null) {
     process.stdout.write(`${result.reply}\n`);
   }
+}
+
+async function submit(
+  home: string | undefined,
+  body: { agentId: string; requestId: string; content: string },
+) {
+  try {
+    await call(home, '/requests', 'POST', body);
+  } catch (cause) {
+    if (cause instanceof Rejected) {
+      throw new ClientError(`Request rejected. ${cause.message}`, { cause });
+    }
+    throw new ClientError(`Acceptance unknown. ${checkRequest(body.requestId, home)}`, { cause });
+  }
+}
+
+async function waitForResult(home: string | undefined, requestId: string) {
+  try {
+    let result = await lookup(home, requestId);
+    while (result.status === 'running' || result.status === 'pending') {
+      await delay(100);
+      result = await lookup(home, requestId);
+    }
+    return result;
+  } catch (cause) {
+    throw new ClientError(
+      `Request accepted. Result unavailable. ${checkRequest(requestId, home)}`,
+      { cause },
+    );
+  }
+}
+
+function diagnostic(home: string | undefined, result: Result) {
+  if (result.status === 'discarded') {
+    return 'Request accepted, then discarded.';
+  }
+  const { head, reason } = result;
+  const queued =
+    head && head.id !== result.message.id
+      ? `Your message is queued behind ${head.id}.`
+      : 'Your message is waiting for recovery.';
+  return [
+    `Request accepted. Agent is blocked (${reason}).`,
+    `${queued} Do not resend.`,
+    guidance(home, reason, head),
+  ].join('\n');
 }

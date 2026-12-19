@@ -6,13 +6,16 @@ Use Node.js 26 and npm. Run `npm ci` to install the locked dependencies and enab
 
 ## Local CLI
 
-Run `node src/cli/main.ts` from the repository root. Each command shows
-help with no arguments, `-h`, or `--help`.
+Run `npm link` once from the repository root to make `aula` available on
+your PATH. The command uses this checkout and works from any directory.
+You can also run `node src/cli/main.ts` from the project root. Each command
+shows help with no arguments, `-h`, or `--help`. Use `--json` in scripts.
 
 ```sh
-node src/cli/main.ts doctor configs --check
-node src/cli/main.ts doctor configs --home /path/to/installation
-node src/cli/main.ts list --all
+aula doctor configs --check
+aula doctor configs --home /path/to/installation
+aula list --all
+aula list --all --json
 ```
 
 Copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`

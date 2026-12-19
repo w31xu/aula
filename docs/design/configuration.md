@@ -61,6 +61,9 @@ The check reads the file on disk and prints the settings a new server would
 load. A running server may still use an earlier snapshot. The check opens
 neither the socket nor the database and never starts a backend.
 
+The default output shows values and sources in a table. Use `--json` for
+the fields below.
+
 | JSON field | Contents |
 | --- | --- |
 | `values` | Validated settings with defaults applied. |

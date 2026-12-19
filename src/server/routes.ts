@@ -103,12 +103,10 @@ export function routes(registry: Registry, runtime: Runtime) {
       return inspect(registry.create(runtime, body));
     }
     if (method === 'GET' && path === '/agents') {
-      return registry.agents.list().map(({ id, name, backend }) => ({
-        id,
-        name,
-        backend,
-        status: runtime.inspect(id).status,
-      }));
+      return registry.agents.list().map(({ id, name, backend }) => {
+        const { status, reason } = runtime.inspect(id);
+        return { id, name, backend, status, reason };
+      });
     }
     const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset))?$/u.exec(path);
     if (!match) {

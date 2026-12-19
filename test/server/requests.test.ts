@@ -27,14 +27,14 @@ test('direct requests survive restart and repeated submission without another pr
     0,
   );
   assert.equal(f.cli('send', 'second', 'hello').stdout, 'OK\n');
-  const list = JSON.parse(f.cli('show', '--agent', 'review', '--limit', '1').stdout);
+  const list = JSON.parse(f.cli('--json', 'show', '--agent', 'review', '--limit', '1').stdout);
   assert.equal(list.length, 1);
   assert.equal(list[0].requestId, 'two');
   assert.equal(list[0].status, 'completed');
   assert.equal(f.cli('show', '--agent', 'review', '--limit', '101').status, 2);
   await f.stop();
   const stop = await f.start();
-  assert.equal(JSON.parse(f.cli('show', 'one').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'one').stdout).reply, 'OK');
   assert.equal(f.cli(...args).stdout, 'OK\n');
   assert.equal(f.cli('show', 'absent').status, 1);
   const events = readFileSync(join(f.paths.home, 'events'), 'utf8').split('\n');
@@ -57,9 +57,21 @@ test('held head blocks later work and a full mailbox still accepts duplicates', 
   }
   await assert.rejects(send(100), /full/);
   assert.deepEqual(await send(0), duplicate);
-  const later = JSON.parse(f.cli('show', '99').stdout);
+  const later = JSON.parse(f.cli('--json', 'show', '99').stdout);
   assert.equal(later.status, 'blocked');
-  assert.equal(later.head.id, JSON.parse(f.cli('show', '0').stdout).message.id);
+  assert.equal(later.head.id, JSON.parse(f.cli('--json', 'show', '0').stdout).message.id);
+  await f.stop();
+});
+
+test('operator request IDs with path and query characters round-trip through send and show', async (t) => {
+  const f = await reviewer(t);
+  const id = 'review/a%2Fb?#';
+  const sent = f.cli('--json', 'send', 'review', 'hello', '--id', id, '--detach');
+  assert.equal(sent.status, 0, sent.stderr);
+  assert.deepEqual(JSON.parse(sent.stdout), { requestId: id, status: 'accepted' });
+  const shown = JSON.parse(f.cli('--json', 'show', id).stdout);
+  assert.equal(shown.requestId, id);
+  assert.equal(shown.message.content, 'hello');
   await f.stop();
 });
 
@@ -76,7 +88,7 @@ test('accepted IDs round-trip through the HTTP request path', async (t) => {
   }
   const id = 'a/b?#%';
   await submit(id);
-  assert.equal(JSON.parse(f.cli('show', id).stdout).requestId, id);
+  assert.equal(JSON.parse(f.cli('--json', 'show', id).stdout).requestId, id);
   await f.stop();
 });
 

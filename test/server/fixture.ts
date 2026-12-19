@@ -68,6 +68,7 @@ export async function reviewer(t: TestContext) {
   symlinkSync(executable, join(f.paths.home, 'codex'));
   const stop = await f.start();
   const result = f.cli(
+    '--json',
     'create',
     'review',
     '--backend',

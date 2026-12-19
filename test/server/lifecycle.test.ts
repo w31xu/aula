@@ -45,13 +45,13 @@ test('retirement recovers before name reuse and keeps receipts tied to original 
   db.exec("UPDATE agents SET stage='removing'");
   db.close();
   const stop = await f.start();
-  const next = JSON.parse(f.cli('create', 'review', '--backend', 'codex').stdout);
+  const next = JSON.parse(f.cli('--json', 'create', 'review', '--backend', 'codex').stdout);
   assert.notEqual(next.id, f.agent.id);
   await assert.rejects(call(f.paths.home, `/agents/${f.agent.id}/stop`, 'POST'), /Unknown/);
   assert.deepEqual(await submit(), receipt);
-  assert.equal(JSON.parse(f.cli('show', 'first').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'first').stdout).reply, 'OK');
   assert.equal(f.cli('remove', 'review').status, 0);
-  assert.deepEqual(JSON.parse(f.cli('list', '--all').stdout), []);
+  assert.deepEqual(JSON.parse(f.cli('--json', 'list', '--all').stdout), []);
   await stop();
 });
 
@@ -80,8 +80,8 @@ test('stop drains the current turn and reset preserves unattempted work', async 
   await assert.rejects(send('extra', 'hello'), /busy/);
   writeFileSync(join(home, 'release'), '');
   await stopped;
-  assert.equal(JSON.parse(f.cli('show', 'live').stdout).reply, 'OK');
-  assert.equal(JSON.parse(f.cli('show', 'next').stdout).status, 'blocked');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'live').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'next').stdout).status, 'blocked');
   assert.equal(f.cli('reset', 'review').status, 0);
   assert.equal(f.cli('send', 'review', 'hello', '--id', 'next').stdout, 'OK\n');
   await f.stop();
@@ -95,12 +95,12 @@ test('starting a failed agent preserves held inputs in their original session', 
   db.exec("UPDATE actors SET status='failed'");
   db.close();
   const stop = await f.start();
-  assert.equal(JSON.parse(f.cli('inspect', 'review').stdout).status, 'failed');
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'review').stdout).status, 'failed');
   assert.equal(f.cli('start', 'review').status, 0);
   assert.equal(f.cli('reset', 'review').status, 1);
-  const after = JSON.parse(f.cli('inspect', 'review').stdout);
+  const after = JSON.parse(f.cli('--json', 'inspect', 'review').stdout);
   assert.equal(after.sessionId, f.agent.sessionId);
   assert.equal(after.status, 'stopped');
-  assert.equal(JSON.parse(f.cli('show', 'held').stdout).head.attempt, 1);
+  assert.equal(JSON.parse(f.cli('--json', 'show', 'held').stdout).head.attempt, 1);
   await stop();
 });

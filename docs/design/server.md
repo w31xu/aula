@@ -31,6 +31,7 @@ with `-h`, or with `--help`. Include commands, options, and defaults.
 Prefer long options such as `--home PATH` or `--home=PATH`. Reserve short
 options for familiar conventions like `-h`. Use `--` to end option parsing.
 
+Use human-readable output by default. Pass `--json` for structured results.
 Write help and results to stdout and diagnostics to stderr. Exit with
 0 for success, 1 for an operational failure, and 2 for invalid arguments.
 
@@ -44,7 +45,7 @@ A new command using a reused name selects the new agent.
 | Command | Effect |
 | --- | --- |
 | `create NAME --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
-| `list --all` | Show current names, backends, and actor states. |
+| `list --all` | Show names, backends, actor states, and failure reasons. |
 | `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
 | `start NAME` | Resume a stopped or failed agent with its existing conversation. |
@@ -100,7 +101,14 @@ together. Client disconnects and Ctrl-C never cancel accepted work.
 
 `send` waits for completion and prints the reply. Silent completion leaves
 stdout empty. With `--detach`, print the request ID to stdout after
-acceptance and exit.
+acceptance and exit. With `--json`, return the same result as `show`
+when waiting, or the request ID and `accepted` status when detached.
+A blocked or discarded result still exits with status 1.
+
+Distinguish a rejected submission from a lost receipt. If acceptance is
+unknown, check the original request ID. After acceptance, a blocked input
+is already stored. Do not send another copy. Recovery targets the blocking
+head, which can be an earlier message.
 
 Use `show REQUEST_ID` to retrieve the request, status, and any committed
 reply, even after removal. An unknown ID returns HTTP 404. After a

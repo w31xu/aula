@@ -2,6 +2,11 @@ import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
 
 export class ClientError extends Error {}
+export class Rejected extends ClientError {}
+
+function responseError(status: number = 500, message = 'Request failed') {
+  return status >= 400 && status < 500 ? new Rejected(message) : new ClientError(message);
+}
 
 export function call<T = unknown>(
   home: string | undefined,
@@ -29,7 +34,7 @@ export function call<T = unknown>(
           try {
             const result = JSON.parse(data);
             if (res.statusCode !== 200) {
-              reject(new ClientError(result.error ?? 'Request failed'));
+              reject(responseError(res.statusCode, result.error));
               return;
             }
             resolve(result);

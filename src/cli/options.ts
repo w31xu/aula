@@ -48,6 +48,7 @@ export function usage(command: string, isInvalid = false) {
   const text = `Usage: ${name} ${HELP.get(command)}
 
 Options:
+      --json       Print results as JSON.
       --home PATH  Select the installation (default: ~/.aula).
   -h, --help       Show this help and exit.
 `;
@@ -63,6 +64,7 @@ export function parse() {
   const { values, positionals } = parseArgs({
     options: {
       home: { type: 'string' },
+      json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       agent: { type: 'string' },
       revision: { type: 'string' },
@@ -82,7 +84,7 @@ export function parse() {
   if (help === undefined) {
     throw new UsageError(command.startsWith('doctor ') ? 'doctor' : '');
   }
-  const options = Object.keys(values).filter((key) => key !== 'home' && key !== 'help');
+  const options = Object.keys(values).filter((key) => !['home', 'help', 'json'].includes(key));
   if (values.home === '' || options.some((key) => !OPTIONS.get(command)?.includes(key))) {
     throw new UsageError(command);
   }

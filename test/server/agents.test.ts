@@ -9,6 +9,7 @@ test('agent names resolve once and saved definitions outlive changed defaults', 
   const f = installation(t);
   const stop = await f.start();
   const created = f.cli(
+    '--json',
     'create',
     'review',
     '--backend',
@@ -26,15 +27,18 @@ test('agent names resolve once and saved definitions outlive changed defaults', 
   assert.equal(f.cli('create', 'review', '--backend', 'codex').status, 1);
   assert.equal(f.cli('create', 'bad', '--backend', 'pi').status, 1);
   f.configure('next');
-  const second = JSON.parse(f.cli('create', agent.id, '--backend', 'codex').stdout);
+  const second = JSON.parse(f.cli('--json', 'create', agent.id, '--backend', 'codex').stdout);
   assert.equal(second.model, 'test-model');
   assert.notEqual(second.id, agent.id);
-  assert.equal(JSON.parse(f.cli('inspect', agent.id).stdout).id, second.id);
+  assert.equal(JSON.parse(f.cli('--json', 'inspect', agent.id).stdout).id, second.id);
   await stop();
   const end = await f.start();
-  assert.deepEqual(JSON.parse(f.cli('inspect', 'review').stdout), agent);
-  assert.equal(JSON.parse(f.cli('create', 'fresh', '--backend', 'codex').stdout).model, 'next');
-  assert.equal(JSON.parse(f.cli('list', '--all').stdout).length, 3);
+  assert.deepEqual(JSON.parse(f.cli('--json', 'inspect', 'review').stdout), agent);
+  assert.equal(
+    JSON.parse(f.cli('--json', 'create', 'fresh', '--backend', 'codex').stdout).model,
+    'next',
+  );
+  assert.equal(JSON.parse(f.cli('--json', 'list', '--all').stdout).length, 3);
   assert.equal(f.cli('inspect', 'missing').status, 1);
   await end();
 });
@@ -42,20 +46,20 @@ test('agent names resolve once and saved definitions outlive changed defaults', 
 test('recovery resumes creation with stable IDs and refuses a missing published binding', async (t) => {
   const f = installation(t);
   const stop = await f.start();
-  const original = JSON.parse(f.cli('create', 'a', '--backend', 'codex').stdout);
+  const original = JSON.parse(f.cli('--json', 'create', 'a', '--backend', 'codex').stdout);
   await stop();
   const db = new DatabaseSync(f.paths.database);
   db.exec("UPDATE agents SET stage='creating', actor_id=NULL; DELETE FROM bindings");
   db.close();
   const restart = await f.start();
-  const after = JSON.parse(f.cli('inspect', 'a').stdout);
+  const after = JSON.parse(f.cli('--json', 'inspect', 'a').stdout);
   assert.equal(after.id, original.id);
   await restart();
   db.open();
   db.exec("UPDATE agents SET stage='creating'");
   db.close();
   const end = await f.start();
-  assert.deepEqual(JSON.parse(f.cli('inspect', 'a').stdout), after);
+  assert.deepEqual(JSON.parse(f.cli('--json', 'inspect', 'a').stdout), after);
   await end();
   db.open();
   assert.equal(db.prepare('SELECT count(*) AS n FROM actors').get()?.n, 1);
@@ -74,6 +78,6 @@ test('concurrent name reservations publish exactly one agent', async (t) => {
   const create = () => call(f.paths.home, '/agents', 'POST', { name: 'review', backend: 'codex' });
   const results = await Promise.allSettled([create(), create()]);
   assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
-  assert.equal(JSON.parse(f.cli('list', '--all').stdout).length, 1);
+  assert.equal(JSON.parse(f.cli('--json', 'list', '--all').stdout).length, 1);
   await stop();
 });
