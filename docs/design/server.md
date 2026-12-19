@@ -31,6 +31,9 @@ loading settings or starting a server. Help and the
 
 Every CLI command prints its own help when invoked without arguments,
 with `-h`, or with `--help`. Include commands, options, and defaults.
+Declare each command's usage and allowed options together. Accept global
+options on every command. Reject options from other commands even when
+help is requested.
 Prefer long options such as `--home PATH` or `--home=PATH`. Reserve short
 options for familiar conventions like `-h`. Use `--` to end option parsing.
 

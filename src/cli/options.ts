@@ -1,55 +1,94 @@
 import { parseArgs } from 'node:util';
 import { BACKEND_NAMES } from '../config.ts';
 
-const HELP = new Map([
+const OPTIONS = {
+  home: { type: 'string' },
+  json: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+  agent: { type: 'string' },
+  revision: { type: 'string' },
+  limit: { type: 'string' },
+  id: { type: 'string' },
+  detach: { type: 'boolean' },
+  all: { type: 'boolean' },
+  bots: { type: 'boolean' },
+  workers: { type: 'boolean' },
+  description: { type: 'string' },
+  check: { type: 'boolean' },
+  bot: { type: 'string' },
+  to: { type: 'string' },
+  role: { type: 'string' },
+  backend: { type: 'string' },
+  workspace: { type: 'string' },
+  instructions: { type: 'string' },
+} as const;
+
+type Command = { help: string; options?: (keyof typeof OPTIONS)[] };
+
+const COMMANDS = new Map<string, Command>([
   [
     '',
-    'COMMAND\n\nCommands: create, link, unlink, list, inspect, stop, start, reset, remove, send, show, doctor',
+    {
+      help: 'COMMAND\n\nCommands: create, link, unlink, list, inspect, stop, start, reset, remove, send, show, doctor',
+    },
   ],
-  ['doctor', 'COMMAND\n\nCommands: configs, held, resolve'],
-  ['doctor configs', '[--check]\n\nValidate local settings and print their sources.'],
-  ['doctor held', '--all | --agent NAME\n\nShow held messages and available decisions.'],
+  ['doctor', { help: 'COMMAND\n\nCommands: configs, held, resolve' }],
+  [
+    'doctor configs',
+    { help: '[--check]\n\nValidate local settings and print their sources.', options: ['check'] },
+  ],
+  [
+    'doctor held',
+    {
+      help: '--all | --agent NAME\n\nShow held messages and available decisions.',
+      options: ['all', 'agent'],
+    },
+  ],
   [
     'doctor resolve',
-    'MESSAGE_ID DECISION --revision NUMBER\n\nChoose retry, complete, discard or reapply from doctor held.',
+    {
+      help: 'MESSAGE_ID DECISION --revision NUMBER\n\nChoose retry, complete, discard or reapply from doctor held.',
+      options: ['revision'],
+    },
   ],
   [
     'send',
-    'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.\nTo answer the original caller, return a reply from the turn.',
+    {
+      help: 'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.\nTo answer the original caller, return a reply from the turn.',
+      options: ['id', 'detach'],
+    },
   ],
   [
     'show',
-    'REQUEST_ID | --agent NAME [--limit COUNT]\n\nShow a request with its running agents or result. List recent operator requests with --agent (default: 10, range: 1-100).',
+    {
+      help: 'REQUEST_ID | --agent NAME [--limit COUNT]\n\nShow a request with its running agents or result. List recent operator requests with --agent (default: 10, range: 1-100).',
+      options: ['agent', 'limit'],
+    },
   ],
-  ['link', 'WORKER --to BOT\n\nLink an unlinked worker to a bot.'],
-  ['unlink', 'WORKER\n\nDisconnect a worker without resetting its session.'],
+  ['link', { help: 'WORKER --to BOT\n\nLink an unlinked worker to a bot.', options: ['to'] }],
+  ['unlink', { help: 'WORKER\n\nDisconnect a worker without resetting its session.' }],
   [
     'list',
-    '--all | --bots | --workers | --bot NAME\n\nList current agents, all bots, all workers, or workers linked to one bot.',
+    {
+      help: '--all | --bots | --workers | --bot NAME\n\nList current agents, all bots, all workers, or workers linked to one bot.',
+      options: ['all', 'bots', 'workers', 'bot'],
+    },
   ],
   [
     'create',
-    `NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSupported backends: ${BACKEND_NAMES.join(', ')}. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.`,
+    {
+      help: `NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSupported backends: ${BACKEND_NAMES.join(', ')}. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.`,
+      options: ['bot', 'role', 'description', 'backend', 'workspace', 'instructions'],
+    },
   ],
-  ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
-  ['start', 'NAME\n\nResume an agent.'],
-  ['reset', 'NAME\n\nStart a fresh conversation.'],
-  ['remove', 'NAME\n\nRetire an agent with an empty mailbox.'],
+  ['stop', { help: 'NAME\n\nDrain the current turn and keep queued work.' }],
+  ['start', { help: 'NAME\n\nResume an agent.' }],
+  ['reset', { help: 'NAME\n\nStart a fresh conversation.' }],
+  ['remove', { help: 'NAME\n\nRetire an agent with an empty mailbox.' }],
   [
     'inspect',
-    'NAME\n\nShow saved settings, agent state and the backend session ID when available.',
+    { help: 'NAME\n\nShow saved settings, agent state and the backend session ID when available.' },
   ],
-]);
-
-const OPTIONS = new Map([
-  ['send', ['id', 'detach']],
-  ['show', ['agent', 'limit']],
-  ['list', ['all', 'bots', 'workers', 'bot']],
-  ['doctor held', ['all', 'agent']],
-  ['doctor resolve', ['revision']],
-  ['doctor configs', ['check']],
-  ['link', ['to']],
-  ['create', ['bot', 'role', 'description', 'backend', 'workspace', 'instructions']],
 ]);
 
 export class UsageError extends Error {
@@ -57,7 +96,7 @@ export class UsageError extends Error {
 }
 export function usage(command: string, isInvalid = false) {
   const name = command ? `aula ${command}` : 'aula';
-  const text = `Usage: ${name} ${HELP.get(command)}
+  const text = `Usage: ${name} ${COMMANDS.get(command)?.help}
 
 Options:
       --json       Print results as JSON.
@@ -74,36 +113,17 @@ Options:
 
 export function parse() {
   const { values, positionals } = parseArgs({
-    options: {
-      home: { type: 'string' },
-      json: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-      agent: { type: 'string' },
-      revision: { type: 'string' },
-      limit: { type: 'string' },
-      id: { type: 'string' },
-      detach: { type: 'boolean' },
-      all: { type: 'boolean' },
-      bots: { type: 'boolean' },
-      workers: { type: 'boolean' },
-      description: { type: 'string' },
-      check: { type: 'boolean' },
-      bot: { type: 'string' },
-      to: { type: 'string' },
-      role: { type: 'string' },
-      backend: { type: 'string' },
-      workspace: { type: 'string' },
-      instructions: { type: 'string' },
-    },
+    options: OPTIONS,
     allowPositionals: true,
   });
   const command = positionals.splice(0, positionals[0] === 'doctor' ? 2 : 1).join(' ');
-  const help = HELP.get(command);
-  if (help === undefined) {
+  const definition = COMMANDS.get(command);
+  if (!definition) {
     throw new UsageError(command.startsWith('doctor ') ? 'doctor' : '');
   }
   const options = Object.keys(values).filter((key) => !['home', 'help', 'json'].includes(key));
-  if (values.home === '' || options.some((key) => !OPTIONS.get(command)?.includes(key))) {
+  const allowed: string[] = definition.options ?? [];
+  if (values.home === '' || options.some((key) => !allowed.includes(key))) {
     throw new UsageError(command);
   }
   const hasArgs =

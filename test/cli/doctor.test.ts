@@ -66,6 +66,25 @@ for (const ARGS of [[], ['doctor'], ['doctor', 'configs']]) {
   });
 }
 
+test('command options stay scoped even when requesting help', () => {
+  for (const [command, allowed, invalid] of [
+    ['send', '--id=sample', '--limit=1'],
+    ['show', '--limit=1', '--id=sample'],
+    ['list', '--bot=alice', '--agent=alice'],
+    ['doctor held', '--agent=alice', '--bot=alice'],
+    ['doctor resolve', '--revision=1', '--check'],
+    ['doctor configs', '--check', '--revision=1'],
+  ] as const) {
+    const args = command.split(' ');
+    const help = run(...args, allowed, '-h');
+    assert.equal(help.status, 0, help.stderr);
+    const rejected = run(...args, invalid, '-h');
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.stdout, '');
+    assert.ok(rejected.stderr.endsWith(help.stdout));
+  }
+});
+
 test('create help lists supported backends without reading the installation', () => {
   const result = run('create', '--home=/missing', '--help');
   assert.equal(result.status, 0, result.stderr);
