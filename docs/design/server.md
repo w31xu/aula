@@ -5,7 +5,7 @@ One foreground server owns each Aula installation. It runs the
 Each agent is one actor. Each external request is one message. The
 runtime stores the reply on that message's delivery when it completes.
 
-See [Development](../development.md) for setup and local CLI usage.
+See the [Aula User Guide](../usage.md) for installation and local CLI usage.
 
 The [role rules](collaboration.md#roles-and-links) limit external requests
 to bots. Operators retain management

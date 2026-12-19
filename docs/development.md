@@ -1,46 +1,8 @@
 # Development
 
-## Setup
-
-Use Node.js 26 and npm. Install and sign in to your provider CLI
-(`codex`, `pi` or `agy`). From the repository root, run
-
-```sh
-npm ci
-npm link
-```
-
-`npm ci` installs dependencies and enables Git hooks. `npm link` makes
-`aula` available on PATH and runs the CLI directly from this checkout.
-
-For a new installation, create a private home and copy the example.
-
-```sh
-mkdir -m 700 ~/.aula && cp config.example.toml ~/.aula/config.toml
-```
-
-Edit `~/.aula/config.toml`. Keep the [backends](design/configuration.md)
-you use and replace the example model names. Start the foreground server
-with `npm start`. Press Ctrl+C to stop it.
-
-## Local CLI
-
-Use `aula --help` for commands and `--json` for scripts. Without a link,
-run `node src/cli/main.ts` from the repository root. Optional offline checks
-include `aula doctor configs --check` and `aula doctor backends --check`.
-
-In a second terminal, run these commands from the project you want reviewed.
-The worker uses the current directory.
-
-```sh
-aula create alice --role bot --backend codex --description "Coordinate project reviews"
-aula create reviewer --role worker --backend codex --workspace . --bot alice
-aula inspect alice
-aula list --all
-aula list --bots
-aula list --workers
-aula list --bot alice --json
-```
+Follow [Setup](usage.md#setup) to run Aula locally. Keep repository development
+skills in `.agents/skills/` and the [Aula skill](usage.md#aula-skill) in
+`skills/aula/`.
 
 ## Module boundaries
 
