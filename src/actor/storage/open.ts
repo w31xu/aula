@@ -13,12 +13,29 @@ function isStorageError(error: unknown) {
   );
 }
 
-function createStorageGate(db: ReturnType<typeof openDatabase>, stop: () => Promise<void>) {
+type StorageOptions = {
+  database: string | ReturnType<typeof openDatabase>;
+  mailboxCapacity?: number;
+  maxContentBytes?: number;
+  onStorageFailure?: () => void;
+};
+
+function createStorageGate(
+  db: ReturnType<typeof openDatabase>,
+  stop: () => Promise<void>,
+  options: StorageOptions,
+) {
+  let isClosed = false;
   let hasFailed = false;
   let closing: Promise<void> | undefined;
 
   function beginShutdown() {
-    closing ??= stop().then(() => db.close());
+    closing ??= stop().then(() => {
+      isClosed = true;
+      if (typeof options.database === 'string') {
+        db.close();
+      }
+    });
   }
 
   async function shutdown() {
@@ -31,11 +48,12 @@ function createStorageGate(db: ReturnType<typeof openDatabase>, stop: () => Prom
       hasFailed = true;
       process.stderr.write(`${JSON.stringify({ reason: 'storage_failure' })}\n`);
       beginShutdown();
+      options.onStorageFailure?.();
     }
   }
 
   function checkOpen() {
-    if (hasFailed || !db.isOpen) {
+    if (hasFailed || isClosed || !db.isOpen) {
       throw new Error('Runtime is closed');
     }
   }
@@ -59,13 +77,14 @@ function createStorageGate(db: ReturnType<typeof openDatabase>, stop: () => Prom
 }
 
 export function openStorage(
-  options: { database: string; mailboxCapacity?: number; maxContentBytes?: number },
+  options: StorageOptions,
   keys: ReadonlySet<string>,
   hooks: Parameters<typeof createRecovery>[2],
   stop: () => Promise<void>,
 ) {
-  const db = openDatabase(options.database);
-  const { guard, fail, isDraining, shutdown } = createStorageGate(db, stop);
+  const db =
+    typeof options.database === 'string' ? openDatabase(options.database) : options.database;
+  const { guard, fail, isDraining, shutdown } = createStorageGate(db, stop, options);
   try {
     const mailboxCapacity = options.mailboxCapacity ?? 100;
     const maxContentBytes = options.maxContentBytes ?? 65536;
@@ -115,7 +134,9 @@ export function openStorage(
       fail,
     };
   } catch (error) {
-    db.close();
+    if (typeof options.database === 'string') {
+      db.close();
+    }
     throw error;
   }
 }

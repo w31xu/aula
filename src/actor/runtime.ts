@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { createDispatcher } from './dispatcher.ts';
 import { snapshot, validate, validateContent } from './storage/messages.ts';
 import { openStorage } from './storage/open.ts';
@@ -6,7 +7,9 @@ import { createSupervisor } from './supervisor.ts';
 import type { ActorContext, Behavior, BehaviorFactory, Message, Outgoing } from './types.ts';
 
 type RuntimeOptions = {
-  database: string;
+  database: string | DatabaseSync;
+  deferDispatch?: boolean;
+  onStorageFailure?: () => void;
   behaviors: Record<string, BehaviorFactory>;
   concurrency?: number;
   handlerTimeoutMs?: number;
@@ -136,7 +139,7 @@ function createInspector(storage: ReturnType<typeof openStorage>) {
   return inspect;
 }
 
-export function createRuntime(options: RuntimeOptions) {
+function limits(options: RuntimeOptions) {
   const timeout = options.handlerTimeoutMs;
   if (
     timeout !== undefined &&
@@ -148,6 +151,11 @@ export function createRuntime(options: RuntimeOptions) {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
     throw new RangeError('Concurrency must be a positive integer');
   }
+  return { timeout, concurrency };
+}
+
+export function createRuntime(options: RuntimeOptions) {
+  const { timeout, concurrency } = limits(options);
   const factories = new Map(Object.entries(options.behaviors));
   const supervisor = createSupervisor(factories);
   const storage = openStorage(
@@ -163,6 +171,7 @@ export function createRuntime(options: RuntimeOptions) {
   const { inbox, deliveries } = storage;
   const dispatcher = createDispatcher({
     concurrency,
+    deferred: options.deferDispatch === true,
     isReady: deliveries.isReady,
     run: createRunner(storage, supervisor, timeout),
     onFailure: storage.fail,
@@ -173,6 +182,7 @@ export function createRuntime(options: RuntimeOptions) {
   }
 
   return {
+    activate: dispatcher.activate,
     inspect: createInspector(storage),
     request: storage.request,
     listUnresolved: storage.listUnresolved,

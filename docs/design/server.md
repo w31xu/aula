@@ -22,6 +22,7 @@ aula inspect reviewer
 aula send reviewer "Review the latest commit"
 ```
 
+Startup requires a private home directory and rejects an empty path.
 To select another installation, use `npm start -- --home PATH` and pass the
 same `--home PATH` to the CLI. Clients resolve the socket path without
 loading settings or starting a server. Help and the

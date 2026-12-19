@@ -19,6 +19,7 @@ the checks that cover this contract.
 Reserve `db/` for SQLite files. Providers manage their own session storage.
 Aula stores [session bindings](agent.md#managing-conversations).
 
+Keep the home directory private (`chmod 700 ~/.aula`).
 Use `--home PATH` to select a different installation. Relative paths resolve
 from the caller's working directory. `resolvePaths(home)` returns absolute
 paths without reading the file or creating directories. A client can

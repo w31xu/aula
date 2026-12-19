@@ -435,3 +435,56 @@ test('shutdown during factory initialization prevents a new claim', async (t) =>
   await reopened.shutdown();
   assert.deepEqual(seen, ['waiting']);
 });
+
+test('borrowed storage defers all turns until activation and survives shutdown', async (t) => {
+  let calls = 0;
+  const first = setup(t, {
+    count: () => async () => {
+      calls++;
+    },
+  });
+  const receiver = first.spawn('a', 'count');
+  first.send('old', { receiver, content: 'initial' });
+  await first.shutdown();
+  const database = openDatabase(first.options.database);
+  t.after(() => database.close());
+  const options = { ...first.options, database, deferDispatch: true };
+  const failed = createRuntime(options);
+  await nextTurn();
+  await failed.shutdown();
+  assert.equal(calls, 0);
+  assert.ok(database.isOpen);
+  assert.throws(() => failed.inspect());
+  const runtime = createRuntime(options);
+  runtime.send('new', { receiver, content: 'next' });
+  await nextTurn();
+  assert.equal(calls, 0);
+  runtime.activate();
+  await nextTurn();
+  await nextTurn();
+  await runtime.shutdown();
+  assert.equal(calls, 2);
+  assert.ok(database.isOpen);
+});
+
+test('fatal completion errors notify the host without closing its connection', async (t) => {
+  const first = setup(t, { job: () => async () => {} });
+  await first.shutdown();
+  const db = openDatabase(first.options.database);
+  t.after(() => db.close());
+  assert.throws(() => createRuntime({ ...first.options, database: db, mailboxCapacity: 0 }));
+  assert.ok(db.isOpen);
+  const failed = Promise.withResolvers<void>();
+  const runtime = createRuntime({
+    ...first.options,
+    database: db,
+    onStorageFailure: failed.resolve,
+  });
+  db.exec(
+    "CREATE TRIGGER fault BEFORE UPDATE ON deliveries WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT, 'failure'); END",
+  );
+  runtime.send('test', { receiver: runtime.spawn('a', 'job'), content: 'go' });
+  await failed.promise;
+  await runtime.shutdown();
+  assert.equal(db.prepare('SELECT status FROM deliveries').get()?.status, 'processing');
+});

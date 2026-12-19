@@ -25,13 +25,13 @@ dependencies change.
 
 ## 1. One database and a local listener
 
-- [ ] Let the runtime borrow the server's exclusive connection and defer
+- [x] Let the runtime borrow the server's exclusive connection and defer
   dispatch until startup succeeds.
   Keep standalone ownership and automatic dispatch when given a file path.
-- [ ] Replace the greeting with foreground startup. Load configuration
+- [x] Start the server in the foreground. Load configuration
   before opening storage. Serve the registry over the private socket.
   Wire `aula list --all` using `resolvePaths`. Update the development guide.
-- [ ] Drain active work on shutdown. Release the socket before closing the
+- [x] Drain active work on shutdown. Release the socket before closing the
   connection. Propagate fatal storage errors to the server.
 
 Reopen a mailbox with pending work. Yield during recovery and verify zero
@@ -39,9 +39,9 @@ claims. On success, dispatch once. On recovery or listen failure, run no
 handler. Verify runtime shutdown leaves a borrowed connection usable.
 
 Start a second server while the first is idle. It must fail and the first
-must still answer. Restart after killing the owner. In separate tests,
-preserve an ordinary file and an unrelated live listener at the socket
-path, even when the database lock is available.
+must still answer. Kill the owner and race two restarts. Exactly one must
+serve requests. Preserve an ordinary file or unrelated listener at the
+socket path even when the database lock is available.
 
 ## 2. Create and inspect agents
 

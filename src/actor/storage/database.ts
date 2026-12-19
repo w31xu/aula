@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA } from './schema.ts';
 
 export function openDatabase(path: string) {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(path, { timeout: 250 });
   try {
     if (db.location() === null) {
       throw new Error('Actor storage requires a database file');
@@ -16,6 +16,7 @@ export function openDatabase(path: string) {
       db.exec('ALTER TABLE deliveries ADD COLUMN reply TEXT');
     }
     db.exec('COMMIT');
+    db.exec('PRAGMA busy_timeout = 0');
     return db;
   } catch (error) {
     db.close();

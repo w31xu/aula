@@ -12,6 +12,7 @@ help with no arguments, `-h`, or `--help`.
 ```sh
 node src/cli/main.ts doctor configs --check
 node src/cli/main.ts doctor configs --home /path/to/installation
+node src/cli/main.ts list --all
 ```
 
 Copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`
@@ -22,7 +23,7 @@ diagnostic output. The offline check requires no running services.
 
 | Command | Purpose |
 | --- | --- |
-| `npm start -- Ada` | Print a JSON greeting. |
+| `npm start` | Run the [local server](design/server.md). Use `npm start -- --home PATH` to select an installation. |
 | `npm run dev` | Restart on source changes. |
 | `npm run format` | Format TypeScript and JSON and sort imports in place. |
 | `npm run lint` | Check formatting, imports, Biome rules and the TOML example. Warnings fail the check. |
