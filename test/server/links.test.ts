@@ -36,16 +36,35 @@ test('links are exclusive, persistent and independent of names and sessions', as
   await close();
 });
 
-test('create rejects invalid bot links before name lookup', async (t) => {
+test('worker creation explains the required workspace before contacting the server', (t) => {
   const f = installation(t);
-  const create = (role: string, bot: string) =>
-    f.cli('create', 'x', '--backend', 'codex', '--role', role, '--bot', bot);
-  assert.equal(create('worker', '').status, 2);
-  assert.equal(create('bot', 'unknown').status, 2);
-  const stop = await f.start();
-  const invalid = f.cli('create', 'x', '--backend', 'codex', '--role', 'bot', '--workspace', '.');
-  assert.match(invalid.stderr, /workspace.*automatically/);
-  await stop();
+  const args = ['create', 'review', '--role', 'worker', '--backend', 'codex'];
+  for (const extra of [[], ['--bot', 'alice'], ['--workspace=']]) {
+    const result = f.cli(...args, ...extra);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /--role worker .*--workspace PATH/);
+    assert.match(result.stderr, /--workspace \./);
+    assert.doesNotMatch(result.stderr, /absolute|Unknown bot|Server request failed/);
+  }
+});
+
+test('create rejects invalid roles and worker-only options before name lookup', (t) => {
+  const f = installation(t);
+  for (const args of [
+    ['worker', '--workspace', '.', '--bot', ''],
+    ['unknown'],
+    ['unknown', '--bot', 'unknown'],
+    ['bot', '--bot', 'unknown'],
+    ['bot', '--workspace', '.'],
+    ['bot', '--instructions', 'private text'],
+  ]) {
+    const result = f.cli('create', 'x', '--backend', 'codex', '--role', ...args);
+    assert.equal(result.status, 2, args.join(' '));
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Usage: aula create/u);
+    assert.doesNotMatch(result.stderr, /private text/u);
+  }
 });
 
 test('list selects agents and current links without disclosing private settings', async (t) => {
@@ -106,4 +125,39 @@ test('list selects agents and current links without disclosing private settings'
   assert.deepEqual(list('--bot', 'bob smith'), []);
   await assert.rejects(call(f.paths.home, '/agents?name=alice'), /query/i);
   await close();
+});
+
+test('name errors identify the failed lookup and suggest a scoped directory command', async (t) => {
+  const f = installation(t);
+  const stop = await f.start();
+  const worker = ['--role', 'worker', '--backend', 'codex', '--workspace', '.'];
+  assert.equal(f.cli('create', 'alice', '--role', 'bot', '--backend', 'codex').status, 0);
+  assert.equal(f.cli('create', 'review', ...worker).status, 0);
+  for (const [args, reason, selector] of [
+    [['link', 'reveiw', '--to', 'alice'], 'Unknown worker: "reveiw"', '--workers'],
+    [['link', 'review', '--to', 'alcie'], 'Unknown bot: "alcie"', '--bots'],
+    [['link', 'alice', '--to', 'review'], 'Expected a worker, got bot "alice"', '--workers'],
+    [['link', 'review', '--to', 'review'], 'Expected a bot, got worker "review"', '--bots'],
+    [['create', 'other', ...worker, '--bot', 'alcie'], 'Unknown bot: "alcie"', '--bots'],
+    [['list', '--bot', 'review'], 'Expected a bot, got worker "review"', '--bots'],
+    [['inspect', 'miss\ning'], 'Unknown agent: "miss\\ning"', '--all'],
+  ] as const) {
+    const result = f.cli(...args, '--json');
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.ok(result.stderr.includes(reason), result.stderr);
+    assert.ok(
+      result.stderr.includes(`aula --home=${f.paths.home} list ${selector}`),
+      result.stderr,
+    );
+  }
+  const agents: ListedAgent[] = JSON.parse(f.cli('list', '--all', '--json').stdout);
+  assert.deepEqual(
+    agents.map(({ name, bot }) => [name, bot]),
+    [
+      ['alice', null],
+      ['review', null],
+    ],
+  );
+  await stop();
 });

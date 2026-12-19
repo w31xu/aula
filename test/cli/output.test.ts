@@ -85,7 +85,7 @@ for (const PHASE of ['submission', 'polling']) {
     let submissions = 0;
     const server = createServer((req, res) => {
       if (req.url === '/agents') {
-        res.end('[{"id":"a","name":"review"}]');
+        res.end('[{"id":"a","name":"review","role":"bot"}]');
         return;
       }
       if (req.method === 'POST') {

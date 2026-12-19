@@ -55,7 +55,18 @@ const COMMANDS = new Map<string, Command>([
   [
     'send',
     {
-      help: 'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Interactive terminals show progress on stderr. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.\nTo answer the original caller, return a reply from the turn.',
+      help: `NAME CONTENT [--id KEY] [--detach]
+
+Operators can send to bots only. Wait for a reply by default or use --detach
+to print the accepted request ID. Omit --id to generate a UUID.
+For operators, --id is the request ID used by show.
+Interactive terminals show progress on stderr unless --json is set.
+
+Bots with delegation access can send to other bots and their linked workers.
+During a bot turn, --id is an operation key scoped to the current input.
+Reuse it on retries. A bot send returns immediately with a message ID.
+Match it to inReplyTo on the result. Only operator requests support show.
+To answer the original caller, return a reply from the turn.`,
       options: ['id', 'detach'],
     },
   ],
@@ -78,7 +89,14 @@ const COMMANDS = new Map<string, Command>([
   [
     'create',
     {
-      help: `NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSupported backends: ${BACKEND_NAMES.join(', ')}. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.`,
+      help: `NAME --role bot --backend BACKEND [--description TEXT]
+       aula create NAME --role worker --backend BACKEND --workspace PATH
+                   [--bot NAME] [--instructions TEXT] [--description TEXT]
+
+Supported backends: ${BACKEND_NAMES.join(', ')}.
+Bots get private workspaces automatically. Put bot instructions in SOUL.md.
+Workers use an existing directory. Use --workspace . for the current project.
+Public descriptions accept one line of up to 200 characters.`,
       options: ['bot', 'role', 'description', 'backend', 'workspace', 'instructions'],
     },
   ],

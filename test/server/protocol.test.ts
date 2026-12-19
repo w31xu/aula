@@ -36,6 +36,10 @@ test('all command levels have offline help with defaults and options', () => {
     assert.match(empty.stdout, /Usage: aula/);
     assert.equal(help('-h').stdout, empty.stdout);
     assert.equal(help('--help').stdout, empty.stdout);
+    if (command === 'send') {
+      assert.match(empty.stdout, /operators.*bots only/iu);
+      assert.match(empty.stdout, /other bots.*linked workers/u);
+    }
     if (command === 'show') {
       assert.match(empty.stdout, /default: 10/);
     }

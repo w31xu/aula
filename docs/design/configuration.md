@@ -130,7 +130,9 @@ Save it with the definition, using null when omitted. The description is
 fixed at creation and independent of tool permissions and session instructions.
 
 The server provisions a [bot workspace](collaboration.md#workspaces)
-using the actor ID. Workers require an existing directory. The CLI resolves
-relative paths before submission. Optional worker instructions default to
-empty text and cannot contain null characters. Saved definitions keep the
-selected model across restarts.
+using the actor ID. Workers require `--workspace PATH` pointing to an
+existing directory. Use `--workspace .` for the current project. The CLI
+rejects a missing or empty path before looking up a linked bot and resolves
+relative paths before submission. The server validates the directory.
+Optional worker instructions default to empty text and cannot contain
+null characters. Saved definitions keep the selected model across restarts.

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { Head, RequestResult } from '../protocol.ts';
+import type { Head, ListedAgent, RequestResult } from '../protocol.ts';
 
 function quote(value: string) {
   return /^[a-zA-Z0-9_./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
@@ -7,6 +7,11 @@ function quote(value: string) {
 
 function cli(home?: string) {
   return home === undefined ? 'aula' : `aula --home=${quote(resolve(home))}`;
+}
+
+export function listCommand(home: string | undefined, role?: ListedAgent['role']) {
+  const selector = role === undefined ? '--all' : `--${role}s`;
+  return `${cli(home)} list ${selector}`;
 }
 
 export function checkRequest(id: string, home?: string) {

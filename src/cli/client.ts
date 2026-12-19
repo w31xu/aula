@@ -2,6 +2,7 @@ import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
 import type { ListedAgent } from '../protocol.ts';
 import { turnHeader } from '../turn.ts';
+import { listCommand } from './guidance.ts';
 import { callingTurn } from './turn.ts';
 
 export class ClientError extends Error {
@@ -62,11 +63,24 @@ export function call<T = unknown>(
   });
 }
 
-export async function identify(home: string | undefined, name: string) {
+export async function directory(home: string | undefined) {
   const agents = await call<ListedAgent[]>(home, '/agents');
-  const agent = agents.find((item) => item.name === name);
-  if (agent === undefined) {
-    throw new ClientError('Unknown agent');
+  function get(name: string, role?: ListedAgent['role']) {
+    const agent = agents.find((item) => item.name === name);
+    if (agent !== undefined && (role === undefined || agent.role === role)) {
+      return agent;
+    }
+    const label = JSON.stringify(name);
+    const reason =
+      agent === undefined
+        ? `Unknown ${role ?? 'agent'}: ${label}`
+        : `Expected a ${role}, got ${agent.role} ${label}`;
+    throw new ClientError(`${reason}\nCheck available names: ${listCommand(home, role)}`);
   }
-  return agent.id;
+  return { agents, get };
+}
+
+export async function identify(home: string | undefined, name: string, role?: ListedAgent['role']) {
+  const agents = await directory(home);
+  return agents.get(name, role).id;
 }

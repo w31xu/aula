@@ -137,7 +137,12 @@ test('operators manage workers but cannot submit external requests to them', asy
     }),
     /worker/i,
   );
-  assert.equal(f.cli('send', 'w', 'hello', '--detach').status, 1);
+  const rejected = f.cli('send', 'w', 'hello', '--detach', '--id', 'unused');
+  assert.equal(rejected.status, 1);
+  assert.equal(rejected.stdout, '');
+  assert.match(rejected.stderr, /^Expected a bot, got worker "w"/u);
+  assert.ok(rejected.stderr.includes(`aula --home=${f.paths.home} list --bots`));
+  assert.doesNotMatch(rejected.stderr, /unused/u);
   assert.equal(f.cli('show', 'refused').status, 1);
   assert.equal(f.cli('stop', 'w').status, 0);
   await stop();

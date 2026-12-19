@@ -204,7 +204,8 @@ or seek more information.
 
 When Reviewer finishes C, Bob resumes B. Bob returns
 `{"type":"reply","content":"..."}` and Aula delivers the answer to Alice.
-Running `aula send alice` opens a separate request. If Bob then returns
+Running `aula send alice "Review the report"` opens a separate request.
+If Bob then returns
 `silent`, B closes without an answer. Use `send` only for new work.
 A follow-up delegation during this turn also belongs to B.
 

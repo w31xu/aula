@@ -56,8 +56,9 @@ export async function send({ values, args }: Args) {
   if (args.length !== 2 || !name || !content?.trim() || !isValidRequestId(requestId)) {
     throw new UsageError('send');
   }
-  const agentId = await identify(home, name);
-  if (callingTurn(home)) {
+  const turn = callingTurn(home);
+  const agentId = await identify(home, name, turn ? undefined : 'bot');
+  if (turn) {
     const receipt = await call<{ id: string }>(home, '/requests', 'POST', {
       agentId,
       requestId,

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { ConfigError, loadConfig } from '../config.ts';
-import type { AgentDetails, ListedAgent, RemovedAgent } from '../protocol.ts';
-import { ClientError, call, identify, RequestRejectedError } from './client.ts';
+import type { AgentDetails, RemovedAgent } from '../protocol.ts';
+import { ClientError, call, directory, identify, RequestRejectedError } from './client.ts';
 import { doctor } from './doctor.ts';
 import { resetGuidance } from './guidance.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
@@ -14,19 +14,18 @@ async function changeLink({ command, values: { home, to } }: Args, name: string)
   if (command === 'link' && !to) {
     throw new UsageError(command);
   }
-  const id = await identify(home, name);
-  const botId = to === undefined ? undefined : await identify(home, to);
+  const agents = await directory(home);
+  const { id } = agents.get(name, 'worker');
+  const botId = to === undefined ? undefined : agents.get(to, 'bot').id;
   return call<AgentDetails>(home, `/agents/${id}/${command}`, 'POST', { botId });
 }
 async function create(values: Args['values'], name: string) {
   const { home, backend, role, workspace, instructions } = values;
-  if (
-    !role ||
-    !backend ||
-    workspace === '' ||
-    values.bot === '' ||
-    (role === 'bot' && values.bot !== undefined)
-  ) {
+  const hasValidRoleOptions =
+    role === 'bot'
+      ? workspace === undefined && instructions === undefined && values.bot === undefined
+      : role === 'worker' && Boolean(workspace) && values.bot !== '';
+  if (!backend || !hasValidRoleOptions) {
     throw new UsageError('create');
   }
   return call<AgentDetails>(home, '/agents', 'POST', {
@@ -36,7 +35,7 @@ async function create(values: Args['values'], name: string) {
     workspace: workspace === undefined ? undefined : resolve(workspace),
     instructions,
     description: values.description,
-    botId: values.bot === undefined ? undefined : await identify(home, values.bot),
+    botId: values.bot === undefined ? undefined : await identify(home, values.bot, 'bot'),
   });
 }
 
@@ -88,15 +87,9 @@ async function list({ args, values }: Args) {
   if (args.length > 0 || selectors.length !== 1 || bot === '') {
     throw new UsageError('list');
   }
-  const agents = await call<ListedAgent[]>(home, '/agents');
+  const { agents, get } = await directory(home);
   if (bot !== undefined) {
-    const owner = agents.find((agent) => agent.name === bot);
-    if (owner === undefined) {
-      throw new ClientError(`Unknown bot: ${JSON.stringify(bot)}`);
-    }
-    if (owner.role !== 'bot') {
-      throw new ClientError(`Expected a bot, got worker ${JSON.stringify(bot)}`);
-    }
+    get(bot, 'bot');
     return agents.filter((agent) => agent.bot === bot);
   }
   if (all) {

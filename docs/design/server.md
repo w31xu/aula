@@ -46,7 +46,11 @@ Write help and results to stdout and diagnostics to stderr. Exit with
 The CLI selects agents by name only. Even a UUID-shaped name is a name.
 For an existing agent, look up its permanent actor ID once through
 `GET /agents`. Keep that ID for the entire operation, including reconnects.
-A new command using a reused name selects the new agent.
+A new command using a reused name selects the new agent. Resolve both
+names in `link` from the same directory snapshot. If a lookup fails,
+identify the supplied name and expected role, then suggest `list --bots`,
+`list --workers` or `list --all` for the same installation. The server
+still validates the link when applying the change.
 
 | Command | Effect |
 | --- | --- |
@@ -61,6 +65,10 @@ A new command using a reused name selects the new agent.
 | `start NAME` | Enable a stopped or failed agent and schedule eligible work. |
 | `reset NAME` | Start a fresh conversation with the same identity, files, and unattempted inputs. |
 | `remove NAME` | Retire the agent and release its name. Keep history and session bindings. |
+
+Validate the role before looking up a bot or contacting the server.
+Only workers accept `--workspace`, `--bot` and `--instructions`. A worker
+requires a workspace. Invalid combinations exit with code 2.
 
 Bare `list` shows help. Choose exactly one selector. The CLI filters one
 `GET /agents` snapshot by role or linked bot name. An unknown name or
@@ -117,6 +125,10 @@ request_id=$(aula send alice "Summarize our conversation" --detach)
 aula show "$request_id"
 aula show --agent alice --limit 5
 ```
+
+For operator sends, verify that the name identifies a bot before printing
+a request ID or submitting work. A bot turn can also target a linked
+worker. The server enforces the role and link rules on submission.
 
 For operator requests, the CLI generates a request ID or accepts
 `--id REQUEST_ID`. Print it to
