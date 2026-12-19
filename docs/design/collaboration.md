@@ -109,6 +109,14 @@ Reuse the snapshot across turns, retries, and restarts. To apply edits,
 run `aula reset alice`. The next turn loads the file and starts a new
 provider conversation. A resumed thread may retain its original instructions.
 
+For a project review, copy the [intake instructions](../examples/intake/SOUL.md)
+and [review coordinator instructions](../examples/review-coordinator/SOUL.md)
+into the respective workspaces before the first turn. Give the coordinator
+a public description such as “Coordinate source code reviews” and link a
+worker that can cite the project source. The examples leave collaborator
+selection to the bots. Check the [tool boundaries](configuration.md#tool-permissions)
+before granting access.
+
 The bot can store skills in `skills/`. Support for discovery and execution
 requires verifying each backend's loading rules and tool permissions.
 

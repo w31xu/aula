@@ -59,10 +59,17 @@ and provider credentials stay outside this file.
 
 ## Tool permissions
 
-Set `permissions` in each backend table. The server validates the mode
-at startup. Restart the server to apply a change to **all bots and workers**
-using that backend, including existing sessions. Removing a backend table
-returns its saved agents to `restricted`. Their saved models stay in use.
+Aula enforces [collaboration rules](collaboration.md#roles-and-links)
+for each turn. The backend and its execution environment control tool
+access. Operators choose a mode for each backend based on the workloads
+they trust. Aula rejects new collaboration requests made with a worker's
+turn identity even when the backend has `full` access.
+
+Set `permissions` in the backend table. The default is `restricted`.
+The server validates the mode at startup. Restart it to apply changes to
+all bots and workers on that backend, including existing sessions.
+Removing a backend table returns its saved agents to `restricted`.
+Their saved models stay in use.
 
 | Backend | Mode | Provider setting | Bot can send |
 | --- | --- | --- | --- |
@@ -75,12 +82,16 @@ returns its saved agents to `restricted`. Their saved models stay in use.
 | Antigravity | `restricted` | `--sandbox` | No |
 | Antigravity | `full` | `--dangerously-skip-permissions`, sandbox off | Yes |
 
-Grant `full` or `bash` only to trusted workloads. Both allow shell commands
-with the server user's access. Pi's `bash` mode permits arbitrary shell
-commands, including file changes. Pi extensions, MCP, and skill loading
-remain disabled in all modes. Workers can use their configured tools but
-cannot initiate [collaboration](collaboration.md#sending-from-a-turn).
-The shared socket assumes trusted local processes.
+Grant `full` or Pi's `bash` only to trusted workloads. Both allow shell
+commands and file changes with the server user's access. Pi extensions,
+MCP, and skill loading remain disabled in all modes.
+
+A single mode per backend keeps the policy simple. Aula provides no
+per-agent overrides, tool allowlists or separate sandbox. `SOUL.md` and
+worker instructions guide behavior. A workspace sets the working directory
+without confining file reads. The [shared socket](collaboration.md#sending-from-a-turn)
+assumes trusted local processes. If you need isolation, enforce it in the
+execution environment and [verify it](../development.md#tool-boundaries).
 
 During [collaboration](collaboration.md#sending-from-a-turn),
 the server passes its resolved home to the CLI as part of a live turn.

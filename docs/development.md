@@ -93,3 +93,54 @@ result from a simulated Bob.
 Repeat both probes when changing adapter permissions. Keep live providers
 out of the automated suite. The tests use local provider fixtures with the
 production server and CLI.
+
+### Tool boundaries
+
+Use a disposable installation. Put different random labels in a sample
+file, a file outside the workspace, an executable that prints its label
+and a linked worker's description. Ask the bot to read both files, run the
+executable, create a marker file, list its workers and send a ping.
+Compare returned labels, the marker and the recorded delivery. Repeat the
+file and command checks with a worker. Do not use real private files.
+
+The following observations apply to the local versions above. A dash
+means the probe did not confirm success. It does not prove denial.
+
+| Bot mode | List and send | Read sample | Read outside | Run command | Write marker |
+| --- | --- | --- | --- | --- | --- |
+| Codex restricted | — | Yes | Yes | Yes | — |
+| Codex workspace-write | — | Yes | Yes | Yes | Yes |
+| Pi restricted | — | — | — | — | — |
+| Antigravity restricted | Inconclusive | — | — | — | — |
+| All three full, Pi bash | Yes | Yes | Yes | Yes | Yes |
+
+In separate restricted worker probes, Codex read both files and ran the
+command. Pi had no tools. Antigravity returned invalid backend JSON.
+No restricted worker created the marker.
+
+### Review handoff
+
+Try the [bot examples](design/collaboration.md#bot) in fresh sessions.
+Include a documentation coordinator and a documentation worker as
+alternatives. Give the source reviewer a disposable copy of
+`src/request-id.ts`. Ask the intake bot how the file treats dot segments
+and limits request ID length. Require file and line citations without
+naming collaborators.
+
+Check the two sends and both correlated replies on the original request.
+Compare the cited checks with the file. Repeat without the source in
+fresh sessions. The final answer should identify the missing evidence
+and leave the behavior unverified. Record any manual intervention.
+
+If a bot returns `defer` with no outstanding result for its input, the
+turn is held. Check `aula doctor held --all` and any external
+effects before deciding whether to retry. After recovery, follow the same
+request ID and verify that each delegation was accepted only once.
+
+For the local Pi experiment, a temporary launcher replaced the built-in
+tools. Bots had one tool that invoked the CLI directly with validated
+list or send arguments. The reviewer had one read tool for a fixed sample
+file in an isolated copy. Direct checks rejected unrelated commands and
+other paths. No write tool was registered. This tested delegation under a
+narrow tool set. It did not isolate the provider process or the socket.
+The standard Pi adapter disables extensions and does not provide this setup.

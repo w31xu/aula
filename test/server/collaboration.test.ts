@@ -121,12 +121,14 @@ test('one slot resumes the full chain after shutdown between delegation and work
   checkDirectory(f, f.worker.workspace);
   const instructions = readFileSync(join(f.alice.workspace, 'instructions'), 'utf8');
   assert.match(instructions, /aula list --bots/);
+  assert.match(instructions, /listing alone.*never defer/iu);
   assert.match(instructions, /alice/);
   const resumed = botPrompts(f.bob.workspace).at(-1) ?? '';
   assert.match(resumed, /Aula routes.*reply.*original caller/i);
   assert.match(resumed, /aula send.*new request.*never.*reply/i);
   assert.match(resumed, /result event.*input/i);
   assert.match(resumed, /never report a receipt as a result/i);
+  assert.match(resumed, /new delegation.*send receipt.*before deferring/iu);
   for (const name of ['alice', 'bob', 'reviewer']) {
     const agent = JSON.parse(f.cli('--json', 'inspect', name).stdout);
     assert.equal(agent.occupancy, 0);
