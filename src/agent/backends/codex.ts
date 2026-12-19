@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { SessionInUseError } from '../../failure.ts';
+import { version } from '../../version.ts';
 import type { AgentBackend, RunInput } from '../types.ts';
 import {
   format,
@@ -46,7 +47,7 @@ async function resumeThread(rpc: Rpc, params: Packet, signal: AbortSignal) {
 
 async function openThread(rpc: Rpc, options: Options, input: RunInput) {
   const binding = options.bindings.read(input.agentId);
-  await rpc.call('initialize', { clientInfo: { name: 'aula', version: '1.0' } });
+  await rpc.call('initialize', { clientInfo: { name: 'aula', version: version() } });
   rpc.notify('initialized', {});
   const config = {
     cwd: options.workspace,

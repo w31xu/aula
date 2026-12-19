@@ -139,6 +139,7 @@ export function usage(command: string, isInvalid = false) {
 Options:
       --json       Print results as JSON.
       --home PATH  Select the installation (default: ~/.aula).
+  -V, --version    Print the installed version (aula --version).
   -h, --help       Show this help and exit.
 `;
   if (isInvalid) {

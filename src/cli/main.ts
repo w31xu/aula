@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { ConfigError, loadConfig } from '../config.ts';
 import type { AgentDetails, RemovedAgent } from '../protocol.ts';
+import { version } from '../version.ts';
 import { ClientError, call, directory, identify, RequestRejectedError } from './client.ts';
 import { doctor } from './doctor.ts';
 import { inspectCommand, resetGuidance } from './guidance.ts';
@@ -123,6 +124,10 @@ async function execute(input: Args) {
   return agentCommand(input);
 }
 async function main() {
+  if (process.argv.length === 3 && ['--version', '-V'].includes(process.argv[2] ?? '')) {
+    process.stdout.write(`${version()}\n`);
+    return;
+  }
   const input = parse();
   if (input.showHelp) {
     usage(input.command);

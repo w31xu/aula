@@ -48,8 +48,9 @@ concrete backends in the server. The CLI talks to the server over the
 | CLI | Its own code, the protocol and shared utilities |
 | Protocol | Types only from the actor runtime, actor types and shared utilities |
 
-Shared utilities cover diagnostics, configuration, request IDs and turn
-identity. Only actors, agents and the server may import `node:sqlite`.
+Shared utilities cover diagnostics, configuration, request IDs, turn
+identity and the package version. Only actors, agents and the server may
+import `node:sqlite`.
 Use `import type` or `export type` for local declarations in the protocol.
 New modules can import their own files. Register cross-module dependencies
 in the [module check](../scripts/check-modules.ts). Use relative paths

@@ -3,7 +3,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
 const DIAGNOSTICS = ['failure.ts', 'log.ts'];
-const SHARED = [...DIAGNOSTICS, 'config.ts', 'request-id.ts', 'turn.ts'];
+const SHARED = [...DIAGNOSTICS, 'config.ts', 'request-id.ts', 'turn.ts', 'version.ts'];
 const RUNTIME = ['actor/runtime.ts', 'actor/types.ts'];
 const ALLOWED = new Map([
   ['actor', DIAGNOSTICS],
@@ -15,6 +15,7 @@ const ALLOWED = new Map([
   ['config.ts', SHARED],
   ['request-id.ts', SHARED],
   ['turn.ts', SHARED],
+  ['version.ts', SHARED],
   ['failure.ts', DIAGNOSTICS],
   ['log.ts', DIAGNOSTICS],
 ]);
