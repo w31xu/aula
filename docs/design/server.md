@@ -161,7 +161,7 @@ Use `doctor held --all` for all agents. Read `listUnresolved()` to show the
 agent, message ID, revision, attempt, state, reason, input, committed
 operations, saved output, and valid decisions. Live turns are excluded.
 
-`session_in_use` means Codex reported another writer on resume
+`session_in_use` means Codex reported another writer on both resume calls
 during the last delivery attempt. Aula sent no prompt on that attempt.
 The reason stays visible after the writer exits because Aula does not poll
 the lock. JSON keeps the raw reason code.

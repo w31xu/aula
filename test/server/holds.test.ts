@@ -175,7 +175,7 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   assert.equal(send().stdout, 'OK\n');
   assert.deepEqual(
     events().filter((x) => x.startsWith('thread/')),
-    ['thread/start', 'thread/resume', 'thread/resume', 'thread/resume'],
+    ['thread/start', ...Array(5).fill('thread/resume')],
   );
   assert.equal(events().filter((x) => x === 'turn/start').length, 2);
   writeFileSync(writer, 'thread private-detail already has an active writer');

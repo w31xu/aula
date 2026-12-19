@@ -141,9 +141,10 @@ turns without reserving a writer. Another client can continue the same
 thread during that interval. Its saved turns can affect the next resume.
 Continuing a fork leaves Aula bound to the original thread.
 
-Report `session_in_use` only when `thread/resume` returns the known
-active-writer error code and exact message for this thread. Treat other
-resume errors as ordinary failures. Never take over a writer or switch threads.
+When `thread/resume` returns the known active-writer code and exact message
+for this thread, wait 250 ms and retry the same resume once unless cancelled.
+A second conflict reports `session_in_use`. Other errors fail immediately.
+Both calls belong to one delivery attempt and precede prompt submission.
 
 Submit one `turn/start`. Accept only events matching the returned turn ID
 and bound thread ID. Check `turn/completed` and use both IDs for

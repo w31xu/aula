@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createCodexBackend } from '../../src/agent/backends/codex.ts';
 import { fixture } from './fixture.ts';
@@ -13,6 +15,38 @@ test('Codex resumes one thread and uses only the active turn', async (t) => {
     f.events().filter((x) => x.startsWith('thread/')),
     ['thread/start', 'thread/resume'],
   );
+});
+
+test('Codex retries a transient writer conflict before submitting exactly one prompt', async (t) => {
+  const f = fixture(t);
+  f.options.bindings.bind(f.options.bindings.read('a'), 'thread-a');
+  writeFileSync(join(f.options.workspace, 'writer'), 'once');
+  assert.deepEqual(await createCodexBackend(f.options).run(f.input()), {
+    type: 'reply',
+    content: 'OK',
+  });
+  assert.deepEqual(f.events(), [
+    'initialize',
+    'initialized',
+    'thread/resume',
+    'thread/resume',
+    'turn/start',
+  ]);
+});
+
+test('cancelling a busy Codex resume prevents another request', async (t) => {
+  const f = fixture(t);
+  f.options.bindings.bind(f.options.bindings.read('a'), 'thread-a');
+  writeFileSync(join(f.options.workspace, 'writer'), '');
+  const controller = new AbortController();
+  const failure = assert.rejects(
+    createCodexBackend(f.options).run(f.input('hello', controller.signal)),
+    { name: 'AbortError' },
+  );
+  await f.waitFor('thread/resume');
+  controller.abort();
+  await failure;
+  assert.deepEqual(f.events(), ['initialize', 'initialized', 'thread/resume']);
 });
 
 test('an unavailable Codex thread never falls back to thread/start', async (t) => {

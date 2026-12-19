@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,7 +28,12 @@ function openThread(id: unknown, thread: string | undefined) {
     send({ id, result: { thread: { id: 'thread-a' } } });
     return;
   }
-  const message = readFileSync('writer', 'utf8') || `thread ${thread} already has an active writer`;
+  let writer = readFileSync('writer', 'utf8');
+  if (writer === 'once') {
+    unlinkSync('writer');
+    writer = '';
+  }
+  const message = writer || `thread ${thread} already has an active writer`;
   send({ id, error: { code: -32600, message } });
 }
 

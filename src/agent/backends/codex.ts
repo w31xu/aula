@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { SessionInUseError } from '../../failure.ts';
 import type { AgentBackend, RunInput } from '../types.ts';
 import { FORMAT, type Options, type Packet, record, runProcess, text } from './process.ts';
@@ -17,6 +18,19 @@ function codexError(method: string, params: Packet, error: unknown) {
   return;
 }
 
+async function resumeThread(rpc: Rpc, params: Packet, signal: AbortSignal) {
+  try {
+    return await rpc.call('thread/resume', params);
+  } catch (error) {
+    if (!(error instanceof SessionInUseError)) {
+      throw error;
+    }
+    // Allow a closing client to release its writer before any prompt is submitted.
+    await delay(250, undefined, { signal });
+    return rpc.call('thread/resume', params);
+  }
+}
+
 async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
   const binding = options.bindings.read(input.agentId);
   await rpc.call('initialize', { clientInfo: { name: 'aula', version: '1.0' } });
@@ -31,7 +45,7 @@ async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
   const response =
     binding.reference === null
       ? await rpc.call('thread/start', config)
-      : await rpc.call('thread/resume', { ...config, threadId: binding.reference });
+      : await resumeThread(rpc, { ...config, threadId: binding.reference }, input.signal);
   const id = text(record(response.thread).id);
   if (binding.reference === null) {
     options.bindings.bind(binding, id);
