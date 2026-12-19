@@ -10,6 +10,7 @@ import { serve } from './http.ts';
 import { createRegistry } from './registry.ts';
 import { routes } from './routes.ts';
 import { close, listen } from './socket.ts';
+import { createWaiters } from './wait.ts';
 
 export async function startServer(home?: string) {
   const { paths, values } = loadConfig(home);
@@ -42,6 +43,7 @@ export async function startServer(home?: string) {
     }
   }
   try {
+    const waiters = createWaiters();
     const registry = createRegistry(db, { paths, values }, () => runtime);
     runtime = createRuntime({
       database: db,
@@ -50,9 +52,10 @@ export async function startServer(home?: string) {
       handlerTimeoutMs: values.handlerTimeoutMs,
       deferDispatch: true,
       onStorageFailure: fail,
+      onChange: waiters.notify,
     });
     await registry.recover(runtime);
-    api = routes(registry, runtime);
+    api = routes(registry, runtime, waiters);
     serve(server, api.route, onError);
     await listen(server, paths.socket);
     runtime.activate();

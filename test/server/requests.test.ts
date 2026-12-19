@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { call } from '../../src/cli/client.ts';
+import type { RequestResult } from '../../src/protocol.ts';
 import { dropResponse, reviewer } from './fixture.ts';
 
 test('direct requests survive restart and repeated submission without another prompt', async (t) => {
@@ -105,5 +108,28 @@ test('lookup and submission reject malformed request IDs', async (t) => {
       /Invalid request ID/,
     );
   }
+  await f.stop();
+});
+
+test('wait returns the saved answer with or without a connected peer', {
+  timeout: 9000,
+}, async (t) => {
+  const f = await reviewer(t);
+  const { home, socket } = f.paths;
+  await call(home, '/requests', 'POST', {
+    requestId: 'open',
+    agentId: f.agent.id,
+    content: 'paused',
+  });
+  const path = '/requests/open?wait';
+  const peer = request({ socketPath: socket, path, agent: false });
+  peer.on('error', () => {});
+  peer.end();
+  const result = call<RequestResult>(home, path);
+  await delay(70);
+  peer.destroy();
+  writeFileSync(join(f.agent.workspace, 'release'), '');
+  assert.equal((await result).reply, 'OK');
+  assert.deepEqual(await call(home, path), await call(home, '/requests/open'));
   await f.stop();
 });

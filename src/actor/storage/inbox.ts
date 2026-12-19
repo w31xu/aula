@@ -112,7 +112,7 @@ function queries(db: DatabaseSync) {
   function request(requestId: string) {
     const row = db
       .prepare(`
-      SELECT message_id, status, reply FROM operations
+      SELECT message_id, status, reply,revision,attempt FROM operations
       JOIN deliveries ON message_id = json_extract(result, '$.id')
       WHERE identity = ?
     `)
@@ -122,6 +122,8 @@ function queries(db: DatabaseSync) {
     }
     return {
       message: readMessage(db, String(row.message_id)),
+      revision: Number(row.revision),
+      attempt: Number(row.attempt),
       status: String(row.status),
       reply: row.reply === null ? null : String(row.reply),
     };
@@ -139,5 +141,19 @@ function queries(db: DatabaseSync) {
       .all(actorId, limit)
       .map((row) => String(row.request_id));
   }
-  return { request, recent };
+  function dependencies(input: string) {
+    return db
+      .prepare(`SELECT d.actor_id,d.message_id,d.status,d.attempt,d.revision
+      FROM outstanding o JOIN deliveries d ON d.message_id=coalesce(o.result_id,o.id)
+      WHERE o.local_input=? ORDER BY d.rowid`)
+      .all(input)
+      .map((row) => ({
+        actorId: String(row.actor_id),
+        id: String(row.message_id),
+        status: String(row.status),
+        revision: Number(row.revision),
+        attempt: Number(row.attempt),
+      }));
+  }
+  return { request, recent, dependencies };
 }

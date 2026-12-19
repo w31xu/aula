@@ -149,6 +149,7 @@ export function openStorage(
       maxContentBytes,
       all: guard(recovery.all),
       request: guard(inbox.request),
+      dependencies: guard(inbox.dependencies),
       recent: guard(inbox.recent, actor),
       detail: guard(recovery.detail, actor),
       listUnresolved: guard(recovery.listUnresolved),

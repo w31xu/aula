@@ -148,11 +148,14 @@ read. Store no separate request state.
 | --- | --- |
 | `completed` | The delivery committed with a reply or no output. |
 | `discarded` | An operator discarded the input. |
-| `running` | A live turn owns this delivery. |
+| `running` | A live turn owns this input or a dependency. |
 | `blocked` | A held head or disabled actor prevents progress. |
 | `pending` | The input is waiting its turn. |
 
-Poll only while pending or running. Report discarded or blocked work as
+Use one `GET /requests/:id?wait` to wait for a terminal or blocked state.
+Follow deferred inputs to the work they depend on. Report the blocking
+actor ID and head when no branch can proceed. Disconnecting cancels only
+the wait. Both reads use the same durable state. Report discarded or blocked work as
 an error. Include the blocking head and reason when known.
 
 ## Recovering held work

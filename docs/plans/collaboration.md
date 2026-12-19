@@ -113,10 +113,10 @@ while stopped. Retry a held result without rerunning the worker.
 
 ## 5. Wait for results without polling
 
-- [ ] Derive the status of an open request from its delivery and the work
+- [x] Derive the status of an open request from its delivery and the work
   it depends on. Report the actual blocking head or disabled agent.
   Keep `show` and the waiting response consistent.
-- [ ] Replace the CLI polling loop with one waiting request. Check status
+- [x] Replace the CLI polling loop with one waiting request. Check status
   and register the waiter synchronously. Recheck after relevant commits,
   holds, and lifecycle changes. Release waiters on disconnect or shutdown.
   Preserve immediate receipts for `--detach`.

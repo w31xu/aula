@@ -2,33 +2,49 @@ import type { createRuntime } from '../actor/runtime.ts';
 import type { RecentRequest, RequestResult, RequestState } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
 import { HttpError, type HttpRequest, type Input, text } from './http.ts';
+import type { createWaiters } from './wait.ts';
 
 type Runtime = ReturnType<typeof createRuntime>;
 type Request = NonNullable<ReturnType<Runtime['request']>>;
 
+type Work = ReturnType<Runtime['dependencies']>[number];
+
+function blocker(runtime: Runtime, work: Work) {
+  const actor = runtime.inspect(work.actorId);
+  const { head, isRunning } = actor;
+  const isHeld = head !== undefined && !isRunning && head.status !== 'pending';
+  if (actor.status === 'enabled' && !isHeld) {
+    return;
+  }
+  const reason = actor.reason ?? (isHeld ? 'unknown_outcome' : actor.status);
+  return { status: 'blocked', head: head ?? work, reason, blocker: work.actorId } as const;
+}
+
 function state(runtime: Runtime, request: Request): RequestState {
-  const { status, message } = request;
+  const { status, message, revision, attempt } = request;
   if (status === 'completed' || status === 'discarded') {
     return { status };
   }
-  const actor = runtime.inspect(message.receiver.id);
-  const { head, isRunning } = actor;
-  if (!head) {
-    throw new Error('Missing mailbox head');
+  const todo: Work[] = [
+    { actorId: message.receiver.id, id: message.id, status, revision, attempt },
+  ];
+  let held: RequestState | undefined;
+  for (const work of todo) {
+    const blocked = blocker(runtime, work);
+    if (blocked) {
+      held ??= blocked;
+      continue;
+    }
+    if (work.status === 'deferred') {
+      todo.push(...runtime.dependencies(work.id));
+      continue;
+    }
+    return { status: work.status === 'processing' ? 'running' : 'pending' };
   }
-  if (isRunning && head.id === message.id) {
-    return { status: 'running' };
+  if (!held) {
+    throw new Error('Missing request dependency');
   }
-  const isHeld = !isRunning && head.status !== 'pending';
-  const reason = actor.reason ?? (isHeld ? 'unknown_outcome' : actor.status);
-  if (actor.status !== 'enabled' || isHeld) {
-    return {
-      status: 'blocked',
-      head,
-      reason,
-    };
-  }
-  return { status: 'pending' };
+  return held;
 }
 
 function submit(runtime: Runtime, admit: (id: string) => void, body: Input) {
@@ -55,15 +71,24 @@ function decode(id: string) {
   }
   throw new HttpError(400, 'Invalid request ID');
 }
-export function requests(runtime: Runtime, admit: (id: string) => void) {
+export function requests(
+  runtime: Runtime,
+  waiters: ReturnType<typeof createWaiters>,
+  admit: (id: string) => void,
+) {
   function show(requestId: string): RequestResult {
     const request = runtime.request(requestId);
     if (!request) {
       throw new HttpError(404, 'Unknown request');
     }
-    return { requestId, ...request, ...state(runtime, request) };
+    return {
+      requestId,
+      message: request.message,
+      reply: request.reply,
+      ...state(runtime, request),
+    };
   }
-  return ({ method, url, body }: HttpRequest) => {
+  return ({ method, url, body, signal }: HttpRequest) => {
     if (method === 'POST' && url.pathname === '/requests') {
       return submit(runtime, admit, body);
     }
@@ -71,7 +96,8 @@ export function requests(runtime: Runtime, admit: (id: string) => void) {
       throw new HttpError(404, 'Unknown route');
     }
     if (url.pathname !== '/requests') {
-      return show(decode(url.pathname.slice('/requests/'.length)));
+      const id = decode(url.pathname.slice('/requests/'.length));
+      return url.searchParams.has('wait') ? waiters.wait(() => show(id), signal) : show(id);
     }
     const { agentId, limit } = query(url);
     return runtime.recent(agentId, limit).map((requestId): RecentRequest => {

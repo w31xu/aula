@@ -13,7 +13,7 @@ export class HttpError extends Error {
 }
 
 export type Input = Record<string, unknown>;
-export type HttpRequest = { method: string; url: URL; body: Input };
+export type HttpRequest = { method: string; url: URL; body: Input; signal: AbortSignal };
 
 export function text(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || !value.isWellFormed() || value.includes('\0')) {
@@ -61,11 +61,12 @@ function failure(error: unknown) {
   return new HttpError(500, 'Server failure');
 }
 
-async function readRequest(req: IncomingMessage): Promise<HttpRequest> {
+async function readRequest(req: IncomingMessage, signal: AbortSignal): Promise<HttpRequest> {
   if (!req.url?.startsWith('/')) {
     throw new HttpError(400, 'Invalid path');
   }
   return {
+    signal,
     method: req.method ?? '',
     url: new URL(`http://localhost${req.url}`),
     body: await readBody(req),
@@ -80,7 +81,9 @@ export function serve(
   server.on('request', async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     try {
-      const input = await readRequest(req);
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const input = await readRequest(req, controller.signal);
       if (!server.listening) {
         throw new HttpError(503, 'Server stopping');
       }

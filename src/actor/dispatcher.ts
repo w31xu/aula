@@ -3,6 +3,7 @@ type Dispatch = {
   deferred: boolean;
   isReady: (id: string) => boolean;
   run: (id: string) => Promise<void>;
+  onChange?: (() => void) | undefined;
   onFailure: (id: string) => void;
 };
 
@@ -20,7 +21,14 @@ function dispatch(
     });
 }
 
-export function createDispatcher({ concurrency, deferred, isReady, run, onFailure }: Dispatch) {
+export function createDispatcher({
+  concurrency,
+  deferred,
+  isReady,
+  run,
+  onFailure,
+  onChange,
+}: Dispatch) {
   const ready = new Set<string>();
   const running = new Map<string, PromiseWithResolvers<void>>();
   let isActive = !deferred;
@@ -35,6 +43,7 @@ export function createDispatcher({ concurrency, deferred, isReady, run, onFailur
   }
 
   function wake(id: string) {
+    onChange?.();
     if (!isClosing && !running.has(id) && !ready.has(id) && isReady(id)) {
       ready.add(id);
     }
@@ -68,11 +77,6 @@ export function createDispatcher({ concurrency, deferred, isReady, run, onFailur
     await Promise.all(Array.from(running.values(), (turn) => turn.promise));
   }
 
-  function pause(id: string) {
-    ready.delete(id);
-    return running.get(id)?.promise;
-  }
-
   return {
     activate() {
       isActive = true;
@@ -80,7 +84,10 @@ export function createDispatcher({ concurrency, deferred, isReady, run, onFailur
     },
     wake,
     stop,
-    pause,
+    pause(id: string) {
+      ready.delete(id);
+      return running.get(id)?.promise;
+    },
     isRunning: (id: string) => running.has(id),
   };
 }

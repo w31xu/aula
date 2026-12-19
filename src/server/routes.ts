@@ -4,6 +4,7 @@ import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import { type createRegistry, sessionDetails } from './registry.ts';
 import { requests } from './requests.ts';
+import type { createWaiters } from './wait.ts';
 
 type Registry = ReturnType<typeof createRegistry>;
 type Runtime = ReturnType<typeof createRuntime>;
@@ -101,10 +102,14 @@ function lifecycle(registry: Registry, runtime: Runtime) {
   return { inspect, change };
 }
 
-export function routes(registry: Registry, runtime: Runtime) {
+export function routes(
+  registry: Registry,
+  runtime: Runtime,
+  waiters: ReturnType<typeof createWaiters>,
+) {
   const { admit, manage, drain } = management(registry);
   const { inspect, change } = lifecycle(registry, runtime);
-  const request = requests(runtime, (id) => {
+  const request = requests(runtime, waiters, (id) => {
     admit(id);
     if (registry.agents.get(id).role === 'worker') {
       throw new HttpError(403, 'Workers only accept requests from their linked bot');

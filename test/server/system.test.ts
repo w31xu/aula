@@ -74,7 +74,10 @@ test('shutdown drains a live turn without claiming the next input', async (t) =>
     await call(home, '/requests', 'POST', { requestId: content, content, agentId: f.agent.id });
   }
   assert.equal(JSON.parse(f.cli('--json', 'show', 'paused').stdout).status, 'running');
+  const disconnected = assert.rejects(call(home, '/requests/paused?wait'));
+  await delay(20);
   const exiting = f.stop();
+  await disconnected;
   for (let i = 0; i < 100 && existsSync(socket); i++) {
     await delay(10);
   }

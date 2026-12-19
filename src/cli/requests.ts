@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import type { RecentRequest, RequestResult } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
@@ -68,12 +67,7 @@ async function submit(
 
 async function waitForResult(home: string | undefined, requestId: string) {
   try {
-    let result = await lookup(home, requestId);
-    while (result.status === 'running' || result.status === 'pending') {
-      await delay(100);
-      result = await lookup(home, requestId);
-    }
-    return result;
+    return await call<RequestResult>(home, `/requests/${encodeURIComponent(requestId)}?wait`);
   } catch (cause) {
     throw new ClientError(
       `Request accepted. Result unavailable. ${checkRequest(requestId, home)}`,
@@ -90,13 +84,19 @@ function diagnostic(home: string | undefined, result: RequestResult, name: strin
     throw new Error('Unexpected request status');
   }
   const { head, reason } = result;
-  const queued =
+  let queued =
     head.id === result.message.id
       ? 'Your message is waiting for recovery.'
       : `Your message is queued behind ${head.id}.`;
+  if (result.blocker !== result.message.receiver.id) {
+    queued = `Waiting on agent ${result.blocker} at ${head.id}.`;
+  }
   return [
     `Request accepted. Agent is blocked (${reason}).`,
     `${queued} Do not resend.`,
-    guidance(home, reason, head, { name, requestId: result.requestId }),
+    guidance(home, reason, head, {
+      ...(result.blocker === result.message.receiver.id ? { name } : {}),
+      requestId: result.requestId,
+    }),
   ].join('\n');
 }

@@ -11,6 +11,7 @@ import type { ActorContext, Behavior, BehaviorFactory, Message, Outgoing } from 
 type RuntimeOptions = {
   database: string | DatabaseSync;
   deferDispatch?: boolean;
+  onChange?: () => void;
   onStorageFailure?: () => void;
   behaviors: Record<string, BehaviorFactory>;
   concurrency?: number;
@@ -206,6 +207,7 @@ export function createRuntime(options: RuntimeOptions) {
     isReady: deliveries.isReady,
     run: createRunner(storage, supervisor, timeout),
     onFailure: storage.fail,
+    onChange: options.onChange,
   });
 
   for (const id of storage.candidates) {
@@ -219,6 +221,7 @@ export function createRuntime(options: RuntimeOptions) {
     failStorage: storage.fail,
     inspect: createInspector(storage),
     request: storage.request,
+    dependencies: storage.dependencies,
     recent: storage.recent,
     listUnresolved: storage.listUnresolved,
     resolve(id: string, revision: number, decision: Decision) {
@@ -232,6 +235,7 @@ export function createRuntime(options: RuntimeOptions) {
     },
     async stop(id: string) {
       storage.actors.stop(id);
+      options.onChange?.();
       await dispatcher.pause(id);
       supervisor.discard(id);
     },
