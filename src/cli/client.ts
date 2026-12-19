@@ -1,12 +1,14 @@
 import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
 
-export function call(
+export class ClientError extends Error {}
+
+export function call<T = unknown>(
   home: string | undefined,
   path: string,
   method = 'GET',
   body?: unknown,
-): Promise<unknown> {
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -24,12 +26,13 @@ export function call(
         });
         res.on('error', reject);
         res.on('end', () => {
-          if (res.statusCode !== 200) {
-            reject(new Error('Request failed'));
-            return;
-          }
           try {
-            resolve(JSON.parse(data));
+            const result = JSON.parse(data);
+            if (res.statusCode !== 200) {
+              reject(new ClientError(result.error ?? 'Request failed'));
+              return;
+            }
+            resolve(result);
           } catch (error) {
             reject(error);
           }
@@ -39,4 +42,13 @@ export function call(
     req.on('error', reject);
     req.end(JSON.stringify(body));
   });
+}
+
+export async function identify(home: string | undefined, name: string) {
+  const agents = await call<{ id: string; name: string }[]>(home, '/agents');
+  const agent = agents.find((item) => item.name === name);
+  if (agent === undefined) {
+    throw new ClientError('Unknown agent');
+  }
+  return agent.id;
 }

@@ -45,12 +45,12 @@ socket path even when the database lock is available.
 
 ## 2. Create and inspect agents
 
-- [ ] Resolve a relative workspace in the CLI. Use `resolveAgentConfig`
+- [x] Resolve a relative workspace in the CLI. Use `resolveAgentConfig`
   with the startup snapshot. Reserve the name and save the definition.
-- [ ] Register the agent factory. Spawn once per creation ID, provision
+- [x] Register the agent factory. Spawn once per creation ID, provision
   the binding, and publish the agent. Resume interrupted creation before
   dispatch. Fail recovery if a published binding is missing.
-- [ ] Implement `create` and `inspect`. Resolve names once per command.
+- [x] Implement `create` and `inspect`. Resolve names once per command.
   Show actor state without starting a provider process.
 
 Interrupt creation after spawning and after provisioning. Recover one

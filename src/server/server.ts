@@ -4,7 +4,8 @@ import { dirname } from 'node:path';
 import { createRuntime } from '../actor/runtime.ts';
 import { openDatabase } from '../actor/storage/database.ts';
 import { ConfigError, loadConfig } from '../config.ts';
-import { createRegistry } from './registry.ts';
+import { serve } from './http.ts';
+import { createRegistry, routes } from './registry.ts';
 import { close, listen } from './socket.ts';
 
 export async function startServer(home?: string) {
@@ -31,29 +32,16 @@ export async function startServer(home?: string) {
     return stop();
   }
   try {
-    const registry = createRegistry(db);
+    const registry = createRegistry(db, values);
     runtime = createRuntime({
       database: db,
-      behaviors: {},
+      behaviors: registry.behaviors,
       concurrency: values.concurrency,
       deferDispatch: true,
       onStorageFailure: fail,
     });
-    server.on('request', (req, res) => {
-      res.setHeader('Content-Type', 'application/json');
-      if (req.method === 'GET' && req.url === '/agents') {
-        try {
-          res.end(JSON.stringify(registry.list()));
-        } catch {
-          res.writeHead(500).end('{}');
-          fail().catch(() => {
-            process.exitCode = 1;
-          });
-        }
-        return;
-      }
-      res.writeHead(404).end('{}');
-    });
+    registry.recover(runtime);
+    serve(server, routes(registry, runtime), fail);
     await listen(server, paths.socket);
     runtime.activate();
     return stop;

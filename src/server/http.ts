@@ -1,0 +1,94 @@
+import type { IncomingMessage, Server } from 'node:http';
+import { ConfigError } from '../config.ts';
+
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.status = status;
+  }
+}
+
+export type Input = Record<string, unknown>;
+export type HttpRequest = { method: string; url: URL; body: Input };
+
+export function text(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || !value.isWellFormed() || value.includes('\0')) {
+    throw new HttpError(400, 'Invalid text');
+  }
+  return value;
+}
+
+async function readBody(req: IncomingMessage): Promise<Input> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 512 * 1024) {
+      throw new HttpError(413, 'Request too large');
+    }
+    chunks.push(chunk);
+  }
+  if (!size) {
+    return {};
+  }
+  try {
+    const data: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)),
+    );
+    if (data !== null && typeof data === 'object' && !Array.isArray(data)) {
+      return data as Input;
+    }
+  } catch (cause) {
+    throw new HttpError(400, 'Invalid JSON', { cause });
+  }
+  throw new HttpError(400, 'Expected object');
+}
+
+function failure(error: unknown) {
+  if (error instanceof HttpError) {
+    return error;
+  }
+  if (error instanceof ConfigError) {
+    return new HttpError(400, error.message);
+  }
+  return new HttpError(500, 'Server failure');
+}
+
+async function readRequest(req: IncomingMessage): Promise<HttpRequest> {
+  if (!req.url?.startsWith('/')) {
+    throw new HttpError(400, 'Invalid path');
+  }
+  return {
+    method: req.method ?? '',
+    url: new URL(`http://localhost${req.url}`),
+    body: await readBody(req),
+  };
+}
+
+export function serve(
+  server: Server,
+  route: (request: HttpRequest) => unknown,
+  fail: () => Promise<void>,
+) {
+  server.on('request', async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    try {
+      const input = await readRequest(req);
+      if (!server.listening) {
+        throw new HttpError(503, 'Server stopping');
+      }
+      const result = await route(input);
+      res.end(JSON.stringify(result));
+    } catch (error) {
+      if (req.aborted) {
+        return;
+      }
+      const problem = failure(error);
+      res.writeHead(problem.status).end(JSON.stringify({ error: problem.message }));
+      if (problem.status === 500) {
+        await fail();
+      }
+    }
+  });
+}
