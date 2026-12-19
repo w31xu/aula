@@ -4,7 +4,7 @@ import { ConfigError, loadConfig } from '../config.ts';
 import type { AgentDetails, RemovedAgent } from '../protocol.ts';
 import { ClientError, call, directory, identify, RequestRejectedError } from './client.ts';
 import { doctor } from './doctor.ts';
-import { resetGuidance } from './guidance.ts';
+import { inspectCommand, resetGuidance } from './guidance.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
 import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
@@ -75,7 +75,10 @@ async function reset(home: string | undefined, path: string, name: string) {
     });
   } catch (cause) {
     if (cause instanceof RequestRejectedError) {
-      throw cause;
+      throw new ClientError(
+        `${cause.message}\nCheck the agent state and session: ${inspectCommand(home, name)}`,
+        { cause },
+      );
     }
     throw new ClientError(resetGuidance(home, name, id, sessionId), { cause });
   }

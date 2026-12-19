@@ -36,7 +36,13 @@ const COMMANDS = new Map<string, Command>([
   ['doctor', { help: 'COMMAND\n\nCommands: configs, held, resolve' }],
   [
     'doctor configs',
-    { help: '[--check]\n\nValidate local settings and print their sources.', options: ['check'] },
+    {
+      help: `--check | --home PATH
+
+Use --check for the default installation or --home PATH for another installation.
+Show settings on disk and their sources. Restart the server to apply changes.`,
+      options: ['check'],
+    },
   ],
   [
     'doctor held',
@@ -101,12 +107,19 @@ Public descriptions accept one line of up to 200 characters.`,
     },
   ],
   ['stop', { help: 'NAME\n\nDrain the current turn and keep queued work.' }],
-  ['start', { help: 'NAME\n\nResume an agent.' }],
-  ['reset', { help: 'NAME\n\nStart a fresh conversation.' }],
+  ['start', { help: 'NAME\n\nResume an agent with its existing conversation.' }],
+  [
+    'reset',
+    {
+      help: 'NAME\n\nStart a fresh conversation and resume the agent. Keep files and unattempted inputs.\nUnresolved work can block reset and leave the agent stopped. Check with inspect NAME.',
+    },
+  ],
   ['remove', { help: 'NAME\n\nRetire an agent with an empty mailbox.' }],
   [
     'inspect',
-    { help: 'NAME\n\nShow saved settings, agent state and the backend session ID when available.' },
+    {
+      help: 'NAME\n\nShow agent state, current tool permissions, delegation access and session binding.\nA binding does not indicate whether the backend session is in use.',
+    },
   ],
 ]);
 

@@ -247,18 +247,30 @@ test('unlink and admission cannot both win for a paused bot', async (t) => {
 test('restarting with reduced permissions revokes delegation on the same bot session', async (t) => {
   const f = await setup(t);
   assert.equal(f.cli('send', 'alice', 'hello').stdout, 'OK\n');
-  await f.stop();
+  const inspect = () => JSON.parse(f.cli('--json', 'inspect', 'alice').stdout);
+  assert.equal(f.worker.permissions, 'full');
+  assert.equal(f.worker.canDelegate, false);
   f.configure('test-model', 'workspace-write');
+  const disk = f.cli('doctor', 'configs').stdout;
+  assert.match(disk, /backends.codex.permissions +workspace-write/u);
+  assert.match(disk, /restart the server/iu);
+  assert.equal(inspect().canDelegate, true);
+  assert.match(f.cli('inspect', 'alice').stdout, /Permissions +full\nCan Delegate +yes/u);
+  await f.stop();
   const close = await f.start();
+  assert.equal(inspect().permissions, 'workspace-write');
+  assert.equal(inspect().canDelegate, false);
   assert.equal(f.cli('send', 'alice', 'unverified').stdout, 'unavailable\n');
   assert.equal(
     readFileSync(join(f.alice.workspace, 'sandbox-mode'), 'utf8'),
     'danger-full-access\nworkspace-write\n',
   );
-  assert.equal(JSON.parse(f.cli('--json', 'inspect', 'alice').stdout).sessionId, f.alice.sessionId);
+  assert.equal(inspect().sessionId, f.alice.sessionId);
   await close();
   writeFileSync(f.paths.file, '[backends.pi]\nmodel = "test-model"\n');
   const stop = await f.start();
+  assert.equal(inspect().permissions, 'restricted');
+  assert.equal(inspect().canDelegate, false);
   assert.equal(f.cli('send', 'alice', 'unverified').stdout, 'unavailable\n');
   assert.equal(
     readFileSync(join(f.alice.workspace, 'sandbox-mode'), 'utf8'),

@@ -39,6 +39,14 @@ test('reports invalid settings without printing supplied values', (t) => {
   assert.match(result.stderr, /config\.toml/);
   assert.doesNotMatch(result.stderr, /private text/);
   assert.equal(result.stdout, '');
+  writeFileSync(
+    join(home, 'config.toml'),
+    '[backends.pi]\nmodel="test"\npermissions="private text"',
+  );
+  const invalid = run('doctor', 'configs', '--home', home);
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /backends.pi.permissions.*restricted, bash, full/u);
+  assert.doesNotMatch(invalid.stderr, /private text|workspace-write/u);
 });
 
 test('rejects unexpected doctor arguments without echoing them', () => {

@@ -161,10 +161,14 @@ test('inspect identifies a bound Codex thread without opening it', async (t) => 
   const inspect = () => f.cli('inspect', 'review').stdout;
   const details = () => JSON.parse(f.cli('--json', 'inspect', 'review').stdout);
   assert.equal(details().backendSessionId, undefined);
+  assert.equal(details().backendSessionBound, false);
+  assert.match(inspect(), /Backend Session +unbound/u);
   assert.equal(f.cli('send', 'review', 'hello', '--id', 'one').status, 0);
   const result = details();
   assert.equal(result.sessionId, f.agent.sessionId);
   assert.equal(result.backendSessionId, 'thread-a');
+  assert.equal(result.backendSessionBound, true);
+  assert.match(inspect(), /Backend Session +bound/u);
   const stopped = JSON.parse(f.cli('--json', 'stop', 'review').stdout);
   assert.deepEqual(stopped, { ...result, status: 'stopped' });
   assert.deepEqual(details(), stopped);
@@ -180,6 +184,8 @@ test('inspect identifies a bound Codex thread without opening it', async (t) => 
   assert.doesNotMatch(readFileSync(join(f.agent.workspace, 'events'), 'utf8'), /thread\/resume/);
   assert.equal(f.cli('reset', 'review').status, 0);
   assert.equal(details().backendSessionId, undefined);
+  assert.equal(details().backendSessionBound, false);
+  assert.match(inspect(), /Backend Session +unbound/u);
   assert.doesNotMatch(inspect(), /thread-a|Backend Session ID/);
   await stop();
 });

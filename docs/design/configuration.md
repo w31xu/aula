@@ -98,8 +98,9 @@ The first command checks the default installation. The second checks the
 specified directory. With no arguments, `aula doctor configs` prints help.
 
 The check reads the file on disk and prints the settings a new server would
-load. A running server may still use an earlier snapshot. The check opens
-neither the socket nor the database and never starts a backend.
+load. A running server may still use an earlier snapshot. Use `aula inspect NAME` to check
+the permissions and delegation access the server applies to that agent.
+The check opens neither the socket nor the database and never starts a backend.
 
 The default output shows values and sources in a table. Use `--json` for
 the fields below.

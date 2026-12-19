@@ -1,6 +1,6 @@
 import type { createRuntime } from './actor/runtime.ts';
 import type { Message } from './actor/types.ts';
-import type { resolveAgentConfig } from './config.ts';
+import type { Permissions, resolveAgentConfig } from './config.ts';
 
 type Runtime = ReturnType<typeof createRuntime>;
 export type AgentSummary = {
@@ -16,6 +16,8 @@ export type ListedAgent = AgentSummary & { bot: string | null };
 export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
   ReturnType<typeof resolveAgentConfig> & {
+    permissions: Permissions;
+    canDelegate: boolean;
     occupancy: number;
     outstanding: number;
     limit: number;
@@ -23,6 +25,7 @@ export type AgentDetails = AgentSummary &
     bot?: string | null;
     workers?: string[];
     sessionId: string;
+    backendSessionBound: boolean;
     backendSessionId?: string;
   };
 export type Head = NonNullable<ReturnType<Runtime['inspect']>['head']>;

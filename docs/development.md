@@ -11,9 +11,20 @@ your PATH. The command uses this checkout and works from any directory.
 You can also run `node src/cli/main.ts` from the project root. Each command
 shows help with no arguments, `-h`, or `--help`. Use `--json` in scripts.
 
+Create a private `~/.aula` directory with mode `700`. For a new installation,
+copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`
+and edit the [backend settings](design/configuration.md). Check the file
+offline, then start the server from the project root.
+
 ```sh
 aula doctor configs --check
-aula doctor configs --home /path/to/installation
+npm start
+```
+
+In a second terminal, run these commands from the project you want reviewed.
+The worker uses the current directory.
+
+```sh
 aula create alice --role bot --backend codex --description "Coordinate project reviews"
 aula create reviewer --role worker --backend codex --workspace . --bot alice
 aula inspect alice
@@ -22,10 +33,6 @@ aula list --bots
 aula list --workers
 aula list --bot alice --json
 ```
-
-Copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`
-and edit the backend settings. See [Configuration](design/configuration.md) for the file format and
-diagnostic output. The offline check requires no running services.
 
 ## Module boundaries
 
@@ -69,7 +76,7 @@ Review whether each dependency belongs there even when lint permits it.
 
 To enable delegation, put `aula` on the provider's PATH, choose a
 [tool permission mode](design/configuration.md#tool-permissions) for that
-backend, run `aula doctor configs`, and restart the server. The default
+backend, run `aula doctor configs --check`, and restart the server. The default
 `restricted` mode keeps bot-initiated sends disabled.
 
 Local probes tested new and resumed sessions in temporary

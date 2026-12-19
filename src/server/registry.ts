@@ -35,12 +35,14 @@ const ADAPTERS = new Map(
 
 export function sessionDetails(backend: string, sessionId: string, reference: string | null) {
   // Some adapters store private paths in their references.
-  return backend === 'codex' && reference !== null
-    ? { sessionId, backendSessionId: reference }
-    : { sessionId };
+  return {
+    sessionId,
+    backendSessionBound: reference !== null,
+    ...(backend === 'codex' && reference !== null ? { backendSessionId: reference } : {}),
+  };
 }
 
-function records(db: DatabaseSync, home: string) {
+function records(db: DatabaseSync, { paths, values }: Settings) {
   db.exec(`CREATE TABLE IF NOT EXISTS agents (
     creation_id TEXT PRIMARY KEY, name TEXT NOT NULL, definition TEXT NOT NULL,
     actor_id TEXT UNIQUE, bot_id TEXT, stage TEXT NOT NULL CHECK(stage IN ('creating','active','removing','retired'))
@@ -54,11 +56,15 @@ function records(db: DatabaseSync, home: string) {
       throw new HttpError(404, 'Unknown agent');
     }
     const definition = JSON.parse(String(row.definition)) as Definition;
-    const workspace = definition.role === 'bot' ? join(home, 'bots', id) : definition.workspace;
+    const workspace =
+      definition.role === 'bot' ? join(paths.home, 'bots', id) : definition.workspace;
+    const permissions = backendPermissions(values, definition.backend);
     return {
-      id,
-      name: String(row.name),
       ...definition,
+      id,
+      permissions,
+      canDelegate: definition.role === 'bot' && (permissions === 'full' || permissions === 'bash'),
+      name: String(row.name),
       workspace,
       botId: row.bot_id === null ? null : String(row.bot_id),
     };
@@ -98,7 +104,7 @@ function agentFactory(
   agents: ReturnType<typeof records>,
   bindings: ReturnType<typeof createBindings>,
   getRuntime: () => Runtime | undefined,
-  { turns, values }: { turns: ReturnType<typeof createTurns>; values: Settings['values'] },
+  turns: ReturnType<typeof createTurns>,
 ): BehaviorFactory {
   return (self) => {
     const runtime = getRuntime();
@@ -108,9 +114,8 @@ function agentFactory(
     const guard = runtime.guardStorage;
     const get = guard(agents.get, (id) => [id]);
     const agent = get(self.id);
-    const { backend, model, workspace } = agent;
+    const { backend, model, workspace, permissions } = agent;
     const instructions = agent.role === 'worker' ? agent.instructions : '';
-    const permissions = backendPermissions(values, backend);
     const adapter = ADAPTERS.get(backend);
     if (!adapter) {
       throw new Error('Unknown backend');
@@ -136,8 +141,7 @@ function agentFactory(
         },
       },
     })(self);
-    const canDelegate = agent.role === 'bot' && (permissions === 'full' || permissions === 'bash');
-    return turns.wrap(behavior, canDelegate);
+    return turns.wrap(behavior, agent.canDelegate);
   };
 }
 
@@ -146,11 +150,11 @@ export function createRegistry(
   { values, paths }: Settings,
   getRuntime: () => Runtime | undefined,
 ) {
-  const agents = records(db, paths.home);
+  const agents = records(db, { paths, values });
   const links = createLinks(db, agents.get);
   const bindings = createBindings(db);
   const turns = createTurns(paths.home);
-  const factory = agentFactory(agents, bindings, getRuntime, { turns, values });
+  const factory = agentFactory(agents, bindings, getRuntime, turns);
   function publish(runtime: Runtime, key: string) {
     const { id } = runtime.spawn(key, KEY);
     if (agents.role(key) === 'bot') {

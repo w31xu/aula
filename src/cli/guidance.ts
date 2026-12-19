@@ -18,6 +18,10 @@ export function checkRequest(id: string, home?: string) {
   return `Check before resending: ${cli(home)} show -- ${quote(id)}`;
 }
 
+export function inspectCommand(home: string | undefined, name: string) {
+  return `${cli(home)} inspect -- ${quote(name)}`;
+}
+
 export function refreshHolds(home?: string) {
   return `Refresh held messages: ${cli(home)} doctor held --all`;
 }
@@ -25,7 +29,7 @@ export function refreshHolds(home?: string) {
 function sessionNotice(home: string | undefined, name: string, attempt: number) {
   const steps = [
     'Another client held the backend session on the last attempt. No prompt was sent on that attempt.',
-    `Check the backend session ID: ${cli(home)} inspect -- ${quote(name)}`,
+    `Check the backend session ID: ${inspectCommand(home, name)}`,
   ];
   if (attempt > 1) {
     steps.push('Review earlier attempts for external effects before retrying.');
@@ -75,7 +79,7 @@ function guidance(
     ].join('\n');
   }
   if (reason === 'stopped' || reason === 'factory_failure') {
-    return `Check the agent before starting it: ${cli(home)} inspect -- ${quote(name)}`;
+    return `Check the agent before starting it: ${inspectCommand(home, name)}`;
   }
   return `Review the held message and any external effects before choosing a decision:\n  ${cli(home)} doctor held --agent=${quote(name)}`;
 }
@@ -105,7 +109,7 @@ export function resetGuidance(
 ) {
   return [
     `Reset outcome unknown. Original agent ID: ${id}. Original Aula session ID: ${sessionId}.`,
-    `Do not repeat reset. Check the agent ID and session with: ${cli(home)} inspect -- ${quote(name)}`,
+    `Do not repeat reset. Check the agent ID and session with: ${inspectCommand(home, name)}`,
     'For the same agent, a changed Aula session ID confirms replacement.',
     'Use start only if the agent is stopped.',
   ].join('\n');

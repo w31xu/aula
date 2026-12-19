@@ -40,7 +40,14 @@ test('doctor resolves the observed head once without starting stopped agents', a
   assert.match(invalid.stderr, /Invalid decision/u);
   assert.ok(invalid.stderr.includes(`aula --home=${f.paths.home} doctor held --all`));
   assert.equal(resolve(id, head.revision + 1, 'discard').status, 1);
-  assert.equal(f.cli('stop', 'review').status, 0);
+  const reset = f.cli('reset', 'review');
+  assert.equal(reset.status, 1);
+  assert.match(reset.stderr, /unresolved work/u);
+  assert.ok(reset.stderr.includes(`aula --home=${f.paths.home} inspect -- review`));
+  assert.doesNotMatch(reset.stderr, /outcome unknown/u);
+  const stopped = JSON.parse(f.cli('--json', 'inspect', 'review').stdout);
+  assert.equal(stopped.status, 'stopped');
+  assert.equal(stopped.sessionId, f.agent.sessionId);
   const result = resolve(id, head.revision, 'retry');
   assert.equal(JSON.parse(result.stdout).status, 'pending');
   assert.deepEqual(held(), []);

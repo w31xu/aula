@@ -83,7 +83,10 @@ Never list workspace paths, session details or instructions. All callers
 get identical output for the same snapshot and options.
 
 Lead agent details with name, role, status and links. Omit empty optional
-text. Show ordinary inputs and outstanding results against their separate
+text. Report the server's current backend `permissions` and whether the role
+and mode allow the agent to initiate collaboration (`canDelegate`). This grant
+does not imply that an agent is running or that every target is eligible.
+Show ordinary inputs and outstanding results against their separate
 limits. Keep agent and session IDs last for reset and handoff checks.
 The agent ID is the underlying actor ID. Quote names that could be confused
 with placeholders or list separators in text output. JSON keeps the original names.
@@ -97,10 +100,10 @@ must finish it before unlinking.
 ### Using a Codex thread outside Aula
 
 `aula inspect NAME` reads the [local binding](agent.md#managing-conversations)
-without opening the thread. Agent details include the Aula `sessionId` and
-an optional `backendSessionId`. Only Codex exposes this field. It identifies
-the bound thread, even if the first turn has yet to save any history.
-Inspection cannot tell whether a writer currently holds the thread.
+without opening a provider session. Every agent has an Aula `sessionId`.
+`backendSessionBound` reports whether Aula has saved a provider reference.
+Only Codex exposes the reference as `backendSessionId`. A binding does
+not confirm that history exists or that a writer holds the session.
 
 For a planned handoff, wait for `aula stop NAME` to finish. Aula preserves
 queued inputs and rejects new requests while stopped. Continue the same
@@ -116,6 +119,11 @@ it inside the serialized operation, before stopping the actor. Reject a
 missing value with HTTP 400 and a mismatch with HTTP 409. Neither changes
 the actor or its binding. On a match, follow the
 [session replacement rules](agent.md#managing-conversations).
+
+Reset can stop an agent before discovering unresolved work. On rejection,
+show the reason and suggest `inspect NAME` to check the state and binding.
+Use `start NAME` to resume the existing conversation if stopped. Resolve
+any held input separately.
 
 If the reset response is lost or the server returns HTTP 500, the CLI
 exits with code 1 and reports the original agent and session IDs. It

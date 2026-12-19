@@ -94,7 +94,7 @@ function configs({ paths, values, sources }: ReturnType<typeof loadConfig>) {
       rows.push([field, cell(value), cell(sources[field])]);
     }
   }
-  return `${details(paths)}\n\n${table(rows)}`;
+  return `${details(paths)}\n\n${table(rows)}\n\nSettings on disk. Restart the server to apply changes. Use inspect to check current agent permissions.`;
 }
 
 function held(row: HeldMessage, home?: string) {
@@ -186,9 +186,12 @@ function agentDetails(agent: AgentDetails) {
     description: agent.description,
     backend: agent.backend,
     model: agent.model,
+    permissions: agent.permissions,
+    canDelegate: agent.canDelegate ? 'yes' : 'no',
     workspace: agent.workspace,
     ordinaryInputs: `${agent.occupancy}/${agent.limit}`,
     outstandingResults: `${agent.outstanding}/${agent.limit}`,
+    backendSession: agent.backendSessionBound ? 'bound' : 'unbound',
     agentId: agent.id,
     sessionId: agent.sessionId,
     backendSessionId: agent.backendSessionId,

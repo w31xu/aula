@@ -72,7 +72,7 @@ function parsePermissions(name: BackendName, value: unknown, path: string): Perm
   }
   return (
     PERMISSION_MODES[name].find((mode) => mode === value) ??
-    fail(`${path}.permissions`, 'Unsupported permission mode for this backend')
+    fail(`${path}.permissions`, `Allowed modes: ${PERMISSION_MODES[name].join(', ')}`)
   );
 }
 

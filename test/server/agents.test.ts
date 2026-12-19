@@ -108,7 +108,10 @@ test('inspect keeps other backend references private', async (t) => {
   const close = await f.start();
   const result = f.cli('--json', 'inspect', 'review');
   assert.equal(result.status, 0);
-  assert.doesNotMatch(result.stdout, /private-session|backendSessionId/);
+  assert.equal(JSON.parse(result.stdout).backendSessionBound, true);
+  const text = f.cli('inspect', 'review').stdout;
+  assert.match(text, /Backend Session +bound/u);
+  assert.doesNotMatch(result.stdout + text, /private-session|backendSessionId|Backend Session ID/u);
   await close();
 });
 
