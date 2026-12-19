@@ -35,6 +35,8 @@
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
         "useConsistentBooleanName": "error",
+        "useMatchingFunctionName": "error",
+        "usePromiseParamNames": "error",
         "useExhaustiveSwitchCases": {
           "level": "error",
           "options": { "requireExplicitCase": true }
@@ -81,6 +83,7 @@
           }
         },
         "useNodejsImportProtocol": "error",
+        "useReadonlyClassProperties": "error",
         "useShorthandFunctionType": "error",
         "useSingleVarDeclarator": "error",
         "useTemplate": "error",

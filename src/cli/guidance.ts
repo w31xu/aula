@@ -43,7 +43,7 @@ export const DECISIONS = {
   complete: 'Confirm success without a reply. Use only if the work is complete.',
   discard: 'Abandon this message and any saved output. Committed operations remain.',
   reapply: 'Retry delivery of the saved output without repeating the work.',
-};
+} as const;
 
 function resolveCommand(
   home: string | undefined,

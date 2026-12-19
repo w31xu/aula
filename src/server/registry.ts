@@ -24,13 +24,15 @@ import { initializeBot, readSoul } from './workspace.ts';
 type Settings = Pick<ReturnType<typeof loadConfig>, 'paths' | 'values'>;
 type Definition = ReturnType<typeof resolveAgentConfig>;
 type Runtime = ReturnType<typeof createRuntime>;
-const KEY = 'agent-v1';
-const ADAPTERS = new Map(
+type Adapter = (options: Options) => AgentBackend;
+
+const AGENT_BEHAVIOR_KEY = 'agent-v1';
+const ADAPTERS: ReadonlyMap<string, Adapter> = new Map(
   Object.entries({
     codex: createCodexBackend,
     pi: createPiBackend,
     agy: createAgyBackend,
-  } satisfies Record<BackendName, (options: Options) => AgentBackend>),
+  } satisfies Record<BackendName, Adapter>),
 );
 
 export function sessionDetails(backend: string, sessionId: string, reference: string | null) {
@@ -154,9 +156,9 @@ export function createRegistry(
   const links = createLinks(db, agents.get);
   const bindings = createBindings(db);
   const turns = createTurns(paths.home);
-  const factory = agentFactory(agents, bindings, getRuntime, turns);
+  const behaviors = { [AGENT_BEHAVIOR_KEY]: agentFactory(agents, bindings, getRuntime, turns) };
   function publish(runtime: Runtime, key: string) {
-    const { id } = runtime.spawn(key, KEY);
+    const { id } = runtime.spawn(key, AGENT_BEHAVIOR_KEY);
     if (agents.role(key) === 'bot') {
       initializeBot(paths.home, id);
     }
@@ -206,5 +208,5 @@ export function createRegistry(
       ),
     );
   }
-  return { turns, behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings, links };
+  return { turns, behaviors, recover, retire, create, agents, bindings, links };
 }

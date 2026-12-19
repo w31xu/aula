@@ -24,9 +24,9 @@ const OPTIONS = {
   instructions: { type: 'string' },
 } as const;
 
-type Command = { help: string; options?: (keyof typeof OPTIONS)[] };
+type Command = Readonly<{ help: string; options?: readonly (keyof typeof OPTIONS)[] }>;
 
-const COMMANDS = new Map<string, Command>([
+const COMMANDS: ReadonlyMap<string, Command> = new Map([
   [
     '',
     {
@@ -154,7 +154,7 @@ export function parse() {
     throw new UsageError(command.startsWith('doctor ') ? 'doctor' : '');
   }
   const options = Object.keys(values).filter((key) => !['home', 'help', 'json'].includes(key));
-  const allowed: string[] = definition.options ?? [];
+  const allowed: readonly string[] = definition.options ?? [];
   if (values.home === '' || options.some((key) => !allowed.includes(key))) {
     throw new UsageError(command);
   }

@@ -33,7 +33,7 @@ function cell(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function table(rows: string[][]) {
+function table(rows: readonly (readonly string[])[]) {
   const widths =
     rows[0]?.map((_, i) => rows.reduce((max, row) => Math.max(max, row[i]?.length ?? 0), 0)) ?? [];
   return rows
@@ -119,7 +119,7 @@ function held(row: HeldMessage, home?: string) {
   ].join('\n');
 }
 
-function agentTable(agents: ListedAgent[]) {
+function agentTable(agents: readonly ListedAgent[]) {
   if (agents.length === 0) {
     return 'No matching agents.';
   }

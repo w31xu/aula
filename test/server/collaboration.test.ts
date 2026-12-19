@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type TestContext, test } from 'vitest';
 import { call } from '../../src/cli/client.ts';
@@ -24,7 +24,7 @@ async function setup(t: TestContext, permissions = 'full') {
   copyFileSync(new URL('../agent/provider.ts', import.meta.url), executable);
   chmodSync(executable, 0o700);
   symlinkSync(executable, join(home, 'codex'));
-  symlinkSync(resolve('src/cli/main.ts'), join(home, 'aula'));
+  symlinkSync(resolvePath('src/cli/main.ts'), join(home, 'aula'));
   const project = join(home, 'project');
   mkdirSync(project);
   f.configure('test-model', permissions);
@@ -165,7 +165,7 @@ test('partial turn context cannot fall back to operator management', async (t) =
 });
 
 function withTurn(socketPath: string, path: string, header: string, body?: unknown) {
-  return new Promise<number | undefined>((resolveStatus, reject) => {
+  return new Promise<number | undefined>((resolve, reject) => {
     const req = request(
       {
         socketPath,
@@ -176,7 +176,7 @@ function withTurn(socketPath: string, path: string, header: string, body?: unkno
       },
       (res) => {
         res.resume();
-        resolveStatus(res.statusCode);
+        resolve(res.statusCode);
       },
     );
     req.on('error', reject);
@@ -396,7 +396,7 @@ for (const [BACKEND, MODE] of [
     copyFileSync(new URL('../agent/provider.ts', import.meta.url), executable);
     chmodSync(executable, 0o700);
     symlinkSync(executable, join(home, BACKEND));
-    symlinkSync(resolve('src/cli/main.ts'), join(home, 'aula'));
+    symlinkSync(resolvePath('src/cli/main.ts'), join(home, 'aula'));
     writeFileSync(file, `[backends.${BACKEND}]\nmodel="test-model"\npermissions="${MODE}"\n`);
     const stop = await f.start();
     for (const name of ['alice', 'bob']) {

@@ -13,7 +13,7 @@ type Hooks = {
   wake: (actorId: string) => void;
 };
 
-const HEADS = `
+const MAILBOX_HEADS_SQL = `
   SELECT * FROM deliveries AS d
   WHERE status NOT IN ('completed','discarded','deferred')
   AND sequence = (SELECT min(sequence) FROM deliveries
@@ -36,7 +36,7 @@ function mailbox(db: DatabaseSync, id: string, isRunning: boolean) {
   if (!actor) {
     throw new Error('Unknown actor');
   }
-  const head = db.prepare(`${HEADS} AND actor_id=?`).get(id);
+  const head = db.prepare(`${MAILBOX_HEADS_SQL} AND actor_id=?`).get(id);
   const reason = head?.rejection_reason == null ? null : String(head.rejection_reason);
   return {
     id,
@@ -96,7 +96,7 @@ function outputOf(value: string) {
 
 function unresolved(db: DatabaseSync, hooks: Hooks) {
   return db
-    .prepare(`${HEADS} AND status IN ('processing','prepared') ORDER BY rowid`)
+    .prepare(`${MAILBOX_HEADS_SQL} AND status IN ('processing','prepared') ORDER BY rowid`)
     .all()
     .filter((row) => !hooks.isRunning(String(row.actor_id)))
     .map((row) => {
@@ -130,7 +130,7 @@ function validate(status: string, decision: Decision) {
 type Resolution = { id: string; revision: number; decision: Decision };
 
 function checkedActor(db: DatabaseSync, hooks: Hooks, { id, revision, decision }: Resolution) {
-  const head = db.prepare(`${HEADS} AND message_id=?`).get(id);
+  const head = db.prepare(`${MAILBOX_HEADS_SQL} AND message_id=?`).get(id);
   if (!head || head.revision !== revision) {
     throw new Error('Stale delivery revision');
   }
