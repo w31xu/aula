@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -260,16 +260,140 @@ test('one result can defer for a queued sibling, excluding the result being cons
   assert.equal(r.inspect(bot.id).outstanding, 0);
 });
 
+test('nested branches keep independent replies and reservations across restart', async (t) => {
+  const audits: string[] = [];
+  const checks: string[] = [];
+  const { r, start } = setup(
+    t,
+    {
+      intake: () => async (m, ctx) => {
+        if (m.outcome) {
+          return { type: 'reply', content: `${m.originalContent} received ${m.content}` };
+        }
+        ctx.request('review', { receiver: coordinator, content: m.content });
+        return { type: 'defer' };
+      },
+      coordinator: () => async (m, ctx) => {
+        if (!m.outcome) {
+          ctx.request('check', { receiver: shared, content: m.content });
+          const receiver = m.content === 'A' ? first : second;
+          ctx.request('audit', { receiver, content: m.content });
+        } else if (m.sender?.id === shared.id) {
+          checks.push(`${m.originalContent}:${m.content}`);
+        } else {
+          return { type: 'reply', content: `${m.originalContent} verified ${m.content}` };
+        }
+        return { type: 'defer' };
+      },
+      check: () => async (m) => {
+        checks.push(m.content);
+        return { type: 'reply', content: m.content };
+      },
+      audit: () => async (m, ctx) => {
+        audits.push(`${m.content}:${ctx.attempt}`);
+        if (ctx.attempt === 1) {
+          throw new Error('Hold the audit');
+        }
+        return { type: 'reply', content: m.content };
+      },
+    },
+    4,
+  );
+  const intake = r.spawn('intake', 'intake');
+  const coordinator = r.spawn('coordinator', 'coordinator');
+  const shared = r.spawn('shared', 'check');
+  const first = r.spawn('first', 'audit');
+  const second = r.spawn('second', 'audit');
+  r.send('one', { receiver: intake, content: 'A' });
+  r.send('two', { receiver: intake, content: 'B' });
+  await until(() => r.listUnresolved().length === 2 && r.inspect(coordinator.id).outstanding === 2);
+  assert.equal(r.inspect(intake.id).outstanding, 2);
+  const later = r.listUnresolved().find((item) => item.message.receiver.id === second.id);
+  assert.ok(later);
+  r.resolve(later.message.id, later.revision, 'retry');
+  await until(() => r.request('two')?.status === 'completed');
+  assert.equal(r.request('two')?.reply, 'B received B verified B');
+  assert.equal(r.request('one')?.status, 'deferred');
+  await r.shutdown();
+
+  const next = start();
+  t.after(() => next.shutdown());
+  assert.equal(next.inspect(intake.id).outstanding, 1);
+  assert.equal(next.inspect(coordinator.id).outstanding, 1);
+  const [earlier] = next.listUnresolved();
+  assert.ok(earlier);
+  assert.equal(earlier.message.receiver.id, first.id);
+  next.resolve(earlier.message.id, earlier.revision, 'retry');
+  await until(() => next.request('one')?.status === 'completed');
+  assert.equal(next.request('one')?.reply, 'A received A verified A');
+  assert.equal(next.request('two')?.reply, 'B received B verified B');
+  assert.deepEqual(checks.sort(), ['A', 'A:A', 'B', 'B:B']);
+  assert.deepEqual(audits.sort(), ['A:1', 'A:2', 'B:1', 'B:2']);
+  for (const actor of [intake, coordinator, shared, first, second]) {
+    assert.equal(next.inspect(actor.id).occupancy, 0);
+    assert.equal(next.inspect(actor.id).outstanding, 0);
+  }
+});
+
+function interrupt(database: string, boundary: string) {
+  const exit = spawnSync(process.execPath, ['test/actor/interrupt.ts', database, boundary], {
+    timeout: 4000,
+    encoding: 'utf8',
+  });
+  assert.ifError(exit.error);
+  assert.equal(exit.signal, 'SIGKILL', exit.stderr);
+  return exit.stdout;
+}
+
+test('repeated crashes after delegation preserve a single request and result', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'aula-retry-'));
+  const database = join(dir, 'runtime.db');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const original = interrupt(database, 'retry');
+  assert.equal(interrupt(database, 'retry'), original);
+  assert.equal(interrupt(database, 'retry'), original);
+  const { input, worker, receipt } = JSON.parse(original);
+  const results: string[] = [];
+  const runtime = createRuntime({
+    database,
+    behaviors: {
+      bot: () => async (m, ctx) => {
+        if (!m.outcome) {
+          assert.deepEqual(ctx.request('work', { receiver: worker, content: 'work' }), receipt);
+          return { type: 'defer' };
+        }
+        results.push(m.inReplyTo ?? '');
+        return { type: 'reply', content: m.content };
+      },
+      worker: () => async (m) => {
+        appendFileSync(`${database}.calls`, m.id);
+        return { type: 'reply', content: 'answer' };
+      },
+    },
+  });
+  t.after(() => runtime.shutdown());
+  const [held] = runtime.listUnresolved();
+  assert.ok(held);
+  assert.equal(held.message.id, input);
+  assert.equal(held.attempt, 3);
+  const receiver = held.message.receiver;
+  assert.equal(runtime.inspect(receiver.id).outstanding, 1);
+  assert.throws(() => runtime.send('input', { receiver, content: 'other' }), /conflict/);
+  runtime.resolve(input, held.revision, 'retry');
+  await until(() => runtime.request('input')?.status === 'completed');
+  assert.equal(runtime.request('input')?.reply, 'answer');
+  assert.equal(readFileSync(`${database}.calls`, 'utf8'), receipt.id);
+  assert.deepEqual(results, [receipt.id]);
+  assert.equal(runtime.inspect(receiver.id).outstanding, 0);
+  assert.equal(runtime.inspect(worker.id).occupancy, 0);
+});
+
 for (const BOUNDARY of ['processing', 'deferred', 'completed']) {
   test(`recover a collaboration interrupted at ${BOUNDARY} before notification`, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'aula-interrupt-'));
     const database = join(dir, 'runtime.db');
     t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const exit = spawnSync(process.execPath, ['test/actor/interrupt.ts', database, BOUNDARY], {
-      timeout: 4000,
-      encoding: 'utf8',
-    });
-    assert.equal(exit.signal, 'SIGKILL', exit.stderr);
+    interrupt(database, BOUNDARY);
     const calls: string[] = [];
     const behavior: BehaviorFactory = () => async (m) => {
       calls.push(m.content);
