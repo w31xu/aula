@@ -48,6 +48,8 @@ A new command using a reused name selects the new agent.
 | Command | Effect |
 | --- | --- |
 | `create NAME --role ROLE --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
+| `link WORKER --to BOT` | Link a worker to one bot. |
+| `unlink WORKER` | Clear a link while preserving the session. |
 | `list --all` | Show names, roles, backends, actor states, and failure reasons. |
 | `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
@@ -259,6 +261,8 @@ provider errors from logs.
 | `remove` | `DELETE /agents/:id` |
 | `send` | `POST /requests` with request ID, agent ID, and content |
 | `show REQUEST_ID` | `GET /requests/:id` |
+| `link WORKER --to BOT` | `POST /agents/:id/link` with `botId` |
+| `unlink WORKER` | `POST /agents/:id/unlink` |
 | `show --agent NAME` | `GET /requests?agentId=:id&limit=:limit` |
 | `doctor held` | `GET /holds` with optional `agentId` |
 | `doctor resolve` | `POST /holds/:messageId` with revision and decision |

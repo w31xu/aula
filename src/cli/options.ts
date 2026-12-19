@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 const HELP = new Map([
   [
     '',
-    'COMMAND\n\nCommands: create, list, inspect, stop, start, reset, remove, send, show, doctor',
+    'COMMAND\n\nCommands: create, link, unlink, list, inspect, stop, start, reset, remove, send, show, doctor',
   ],
   ['doctor', 'COMMAND\n\nCommands: configs, held, resolve'],
   ['doctor configs', '[--check]\n\nValidate local settings and print their sources.'],
@@ -20,10 +20,12 @@ const HELP = new Map([
     'show',
     'REQUEST_ID | --agent NAME [--limit COUNT]\n\nList recent requests (default: 10, range: 1-100) or show one result.',
   ],
+  ['link', 'WORKER --to BOT\n\nLink an unlinked worker to a bot.'],
+  ['unlink', 'WORKER\n\nDisconnect a worker without resetting its session.'],
   ['list', '--all\n\nList current agents.'],
   [
     'create',
-    'NAME --role bot|worker --backend BACKEND [--workspace PATH] [--instructions TEXT]\n\nSelect codex, pi or agy. Bots get private workspaces. Workers require --workspace and accept --instructions.',
+    'NAME --role bot|worker --backend BACKEND [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSelect codex, pi or agy. Bots get private workspaces. Workers require --workspace and accept --instructions.',
   ],
   ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
   ['start', 'NAME\n\nResume an agent.'],
@@ -42,7 +44,8 @@ const OPTIONS = new Map([
   ['doctor held', ['all', 'agent']],
   ['doctor resolve', ['revision']],
   ['doctor configs', ['check']],
-  ['create', ['role', 'backend', 'workspace', 'instructions']],
+  ['link', ['to']],
+  ['create', ['bot', 'role', 'backend', 'workspace', 'instructions']],
 ]);
 
 export class UsageError extends Error {
@@ -78,6 +81,8 @@ export function parse() {
       detach: { type: 'boolean' },
       all: { type: 'boolean' },
       check: { type: 'boolean' },
+      bot: { type: 'string' },
+      to: { type: 'string' },
       role: { type: 'string' },
       backend: { type: 'string' },
       workspace: { type: 'string' },

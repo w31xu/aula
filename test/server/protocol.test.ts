@@ -8,6 +8,8 @@ test('all command levels have offline help with defaults and options', () => {
   const commands = [
     '',
     'create',
+    'link',
+    'unlink',
     'list',
     'inspect',
     'stop',
@@ -52,6 +54,8 @@ test('invalid commands and incomplete decisions are rejected offline', (t) => {
     ['reset', 'a', 'b'],
     ['start', '--all'],
     ['create', 'name'],
+    ['link', 'worker'],
+    ['unlink', 'worker', '--to', 'alice'],
   ]) {
     const result = f.cli(...args);
     assert.equal(result.status, 2, args.join(' '));

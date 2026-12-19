@@ -33,9 +33,16 @@ function lifecycle(registry: Registry, runtime: Runtime) {
   const { agents, bindings } = registry;
   function inspect(id: string): AgentDetails {
     const agent = agents.get(id);
+    const { botId: _, ...definition } = agent;
     const { status, reason } = runtime.inspect(id);
     const { sessionId, reference } = bindings.read(id);
-    return { ...agent, status, reason, ...sessionDetails(agent.backend, sessionId, reference) };
+    return {
+      ...definition,
+      ...registry.links.details(agent),
+      status,
+      reason,
+      ...sessionDetails(agent.backend, sessionId, reference),
+    };
   }
   async function reset(id: string, session: string) {
     if (bindings.read(id).sessionId !== session) {
@@ -48,6 +55,12 @@ function lifecycle(registry: Registry, runtime: Runtime) {
   }
   async function change(id: string, action: string, body: HttpRequest['body']) {
     switch (action) {
+      case 'link':
+        registry.links.change(agents.get(id), text(body.botId));
+        break;
+      case 'unlink':
+        registry.links.change(agents.get(id), null);
+        break;
       case 'remove':
         if (runtime.inspect(id).occupancy) {
           throw new HttpError(409, 'Mailbox must be empty');
@@ -108,7 +121,7 @@ export function routes(registry: Registry, runtime: Runtime) {
         return { id, name, role, backend, status, reason };
       });
     }
-    const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset))?$/u.exec(path);
+    const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset|link|unlink))?$/u.exec(path);
     if (!match) {
       throw new HttpError(404, 'Unknown route');
     }

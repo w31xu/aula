@@ -50,10 +50,10 @@ missing workspace. Exercise real worker turns through a bot in phase 6.
 
 ## 2. Link workers to bots
 
-- [ ] Support `create --bot`, `link WORKER --to BOT`, and `unlink WORKER`.
+- [x] Support `create --bot`, `link WORKER --to BOT`, and `unlink WORKER`.
   Store links by permanent ID. Validate roles, allow at most one bot per
   worker, and show both directions in `inspect`.
-- [ ] Keep link changes and retirement consistent across interrupted
+- [x] Keep link changes and retirement consistent across interrupted
   creation, concurrent commands, and restart. Preserve peer state,
   workspaces, and session bindings. Keep operator management available.
 

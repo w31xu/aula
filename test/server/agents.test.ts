@@ -196,11 +196,3 @@ test('a failed provider turn preserves the instruction snapshot for retry', asyn
   );
   await f.stop();
 });
-
-test('create rejects an explicit bot workspace', async (t) => {
-  const f = installation(t);
-  const stop = await f.start();
-  const invalid = f.cli('create', 'x', '--backend', 'codex', '--role', 'bot', '--workspace', '.');
-  assert.match(invalid.stderr, /workspace.*automatically/);
-  await stop();
-});

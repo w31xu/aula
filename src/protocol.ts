@@ -15,6 +15,8 @@ export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
   ReturnType<typeof resolveAgentConfig> & {
     workspace: string;
+    bot?: string | null;
+    workers?: string[];
     sessionId: string;
     backendSessionId?: string;
   };

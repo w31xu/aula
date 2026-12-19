@@ -9,20 +9,47 @@ import { type Args, parse, UsageError, usage } from './options.ts';
 import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
 
-async function agentCommand({ command, values, args }: Args) {
+async function changeLink({ command, values: { home, to } }: Args, name: string) {
+  if (command === 'link' && !to) {
+    throw new UsageError(command);
+  }
+  const id = await identify(home, name);
+  const botId = to === undefined ? undefined : await identify(home, to);
+  return call<AgentDetails>(home, `/agents/${id}/${command}`, 'POST', { botId });
+}
+async function create(values: Args['values'], name: string) {
   const { home, backend, role, workspace, instructions } = values;
+  if (
+    !role ||
+    !backend ||
+    workspace === '' ||
+    values.bot === '' ||
+    (role === 'bot' && values.bot !== undefined)
+  ) {
+    throw new UsageError('create');
+  }
+  return call<AgentDetails>(home, '/agents', 'POST', {
+    name,
+    role,
+    backend,
+    workspace: workspace === undefined ? undefined : resolve(workspace),
+    instructions,
+    botId: values.bot === undefined ? undefined : await identify(home, values.bot),
+  });
+}
+
+async function agentCommand(input: Args) {
+  const { command, values, args } = input;
+  const { home } = values;
   const [name] = args;
   if (args.length !== 1 || !name) {
     throw new UsageError(command);
   }
-  if (command === 'create' && role && backend && workspace !== '') {
-    return call<AgentDetails>(home, '/agents', 'POST', {
-      name,
-      role,
-      backend,
-      workspace: workspace === undefined ? undefined : resolve(workspace),
-      instructions,
-    });
+  if (command === 'create') {
+    return create(values, name);
+  }
+  if (['link', 'unlink'].includes(command)) {
+    return changeLink(input, name);
   }
   if (!['inspect', 'stop', 'start', 'reset', 'remove'].includes(command)) {
     throw new UsageError(command);

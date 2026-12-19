@@ -15,6 +15,8 @@ shows help with no arguments, `-h`, or `--help`. Use `--json` in scripts.
 aula doctor configs --check
 aula doctor configs --home /path/to/installation
 aula create alice --role bot --backend codex
+aula create reviewer --role worker --backend codex --workspace . --bot alice
+aula inspect alice
 aula list --all
 aula list --all --json
 ```

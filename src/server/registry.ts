@@ -10,6 +10,7 @@ import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
 import { type loadConfig, resolveAgentConfig } from '../config.ts';
 import { HttpError, type Input, text } from './http.ts';
+import { createLinks } from './links.ts';
 import { initializeBot, readSoul } from './workspace.ts';
 
 type Settings = Pick<ReturnType<typeof loadConfig>, 'paths' | 'values'>;
@@ -32,26 +33,32 @@ export function sessionDetails(backend: string, sessionId: string, reference: st
 function records(db: DatabaseSync, home: string) {
   db.exec(`CREATE TABLE IF NOT EXISTS agents (
     creation_id TEXT PRIMARY KEY, name TEXT NOT NULL, definition TEXT NOT NULL,
-    actor_id TEXT UNIQUE, stage TEXT NOT NULL CHECK(stage IN ('creating','active','removing','retired'))
+    actor_id TEXT UNIQUE, bot_id TEXT, stage TEXT NOT NULL CHECK(stage IN ('creating','active','removing','retired'))
   ) STRICT;
   CREATE UNIQUE INDEX IF NOT EXISTS current_name ON agents(name) WHERE stage!='retired';`);
   function get(id: string) {
     const row = db
-      .prepare("SELECT name, definition FROM agents WHERE actor_id=? AND stage='active'")
+      .prepare("SELECT name, definition, bot_id FROM agents WHERE actor_id=? AND stage='active'")
       .get(id);
     if (!row) {
       throw new HttpError(404, 'Unknown agent');
     }
     const definition = JSON.parse(String(row.definition)) as Definition;
     const workspace = definition.role === 'bot' ? join(home, 'bots', id) : definition.workspace;
-    return { id, name: String(row.name), ...definition, workspace };
+    return {
+      id,
+      name: String(row.name),
+      ...definition,
+      workspace,
+      botId: row.bot_id === null ? null : String(row.bot_id),
+    };
   }
-  function reserve(name: string, definition: Definition) {
+  function reserve(name: string, definition: Definition, botId: string | null) {
     const key = randomUUID();
     const insert = db.prepare(
-      "INSERT INTO agents (creation_id,name,definition,stage) VALUES (?,?,?,'creating') ON CONFLICT DO NOTHING",
+      "INSERT INTO agents (creation_id,name,definition,bot_id,stage) VALUES (?,?,?,?,'creating') ON CONFLICT DO NOTHING",
     );
-    if (!insert.run(key, name, JSON.stringify(definition)).changes) {
+    if (!insert.run(key, name, JSON.stringify(definition), botId).changes) {
       throw new HttpError(409, 'Name already in use');
     }
     return key;
@@ -122,6 +129,7 @@ export function createRegistry(
   getRuntime: () => Runtime | undefined,
 ) {
   const agents = records(db, paths.home);
+  const links = createLinks(db, agents.get);
   const bindings = createBindings(db);
   const factory = agentFactory(agents, bindings, getRuntime);
   function publish(runtime: Runtime, key: string) {
@@ -136,6 +144,7 @@ export function createRegistry(
   async function retire(runtime: Runtime, id: string) {
     agents.stage(id, 'removing');
     await runtime.stop(id);
+    links.clear(id);
     agents.stage(id, 'retired');
   }
   async function recover(runtime: Runtime) {
@@ -164,7 +173,14 @@ export function createRegistry(
       ...options,
       ...(instructions === undefined ? {} : { instructions }),
     });
-    return publish(runtime, agents.reserve(text(name), config));
+    return publish(
+      runtime,
+      agents.reserve(
+        text(name),
+        config,
+        body.botId === undefined ? null : links.target(config.role, body.botId),
+      ),
+    );
   }
-  return { behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings };
+  return { behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings, links };
 }
