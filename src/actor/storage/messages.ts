@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { InvalidMessageError } from '../../failure.ts';
 import type { ActorRef, Outgoing, Receipt } from '../types.ts';
 
 export type Envelope = { receiver: string; content: string; inReplyTo: string | null };
@@ -18,7 +19,7 @@ export function validateContent(content: string, maxContentBytes: number) {
     content.trim().length === 0 ||
     Buffer.byteLength(content) > maxContentBytes
   ) {
-    throw new Error('Invalid message content');
+    throw new InvalidMessageError('Invalid message content');
   }
 }
 

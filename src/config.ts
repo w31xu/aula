@@ -6,7 +6,9 @@ import { parse } from 'smol-toml';
 type Backend = Readonly<{ model: string; workspace: string }>;
 type Sources = Record<string, 'file' | 'default'>;
 
-export class ConfigError extends Error {}
+export class ConfigError extends Error {
+  override readonly name: string = 'ConfigError';
+}
 
 function fail(field: string, reason: string): never {
   throw new ConfigError(`${field}: ${reason}`);

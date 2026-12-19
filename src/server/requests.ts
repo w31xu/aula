@@ -41,20 +41,7 @@ function submit(runtime: Runtime, admit: (id: string) => void, body: Input) {
   if (!runtime.request(requestId)) {
     admit(receiver.id);
   }
-  try {
-    return runtime.send(requestId, { receiver, content });
-  } catch (error) {
-    if (error instanceof Error && error.message === 'Invalid message content') {
-      throw new HttpError(400, error.message, { cause: error });
-    }
-    if (
-      error instanceof Error &&
-      ['Mailbox is full', 'Mailbox is disabled', 'Operation conflict'].includes(error.message)
-    ) {
-      throw new HttpError(409, error.message, { cause: error });
-    }
-    throw error;
-  }
+  return runtime.send(requestId, { receiver, content });
 }
 
 function decode(id: string) {

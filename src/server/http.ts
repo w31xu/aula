@@ -1,7 +1,10 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { ConfigError } from '../config.ts';
+import { ConflictError, InvalidMessageError } from '../failure.ts';
 
 export class HttpError extends Error {
+  override readonly name: string = 'HttpError';
+
   readonly status: number;
   constructor(status: number, message: string, options?: ErrorOptions) {
     super(message, options);
@@ -49,8 +52,11 @@ function failure(error: unknown) {
   if (error instanceof HttpError) {
     return error;
   }
-  if (error instanceof ConfigError) {
-    return new HttpError(400, error.message);
+  if (error instanceof ConflictError) {
+    return new HttpError(409, error.message, { cause: error });
+  }
+  if (error instanceof ConfigError || error instanceof InvalidMessageError) {
+    return new HttpError(400, error.message, { cause: error });
   }
   return new HttpError(500, 'Server failure');
 }

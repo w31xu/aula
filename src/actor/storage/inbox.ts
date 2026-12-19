@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { ConflictError } from '../../failure.ts';
 import type { ActorRef, Message, Outgoing, Receipt } from '../types.ts';
 import { transact } from './database.ts';
 import { readMessage } from './deliveries.ts';
@@ -22,7 +23,7 @@ function accept<T extends ActorRef>(
   const row = db.prepare('SELECT arguments, result FROM operations WHERE identity = ?').get(key);
   if (row) {
     if (row.arguments !== args) {
-      throw new Error('Operation conflict');
+      throw new ConflictError('Operation conflict');
     }
     return Object.freeze(JSON.parse(String(row.result)) as T);
   }
@@ -75,7 +76,7 @@ export function createInbox(db: DatabaseSync, options: Options) {
       validate(envelope, maxContentBytes);
       const reason = refusal(db, receiver, mailboxCapacity);
       if (reason) {
-        throw new Error(`Mailbox is ${reason}`);
+        throw new ConflictError(`Mailbox is ${reason}`);
       }
       const cause = input && { id: input.id, sender: input.receiver.id };
       return enqueue(db, envelope, id, cause);

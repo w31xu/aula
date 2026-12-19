@@ -2,11 +2,17 @@ import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
 import type { AgentSummary } from '../protocol.ts';
 
-export class ClientError extends Error {}
-export class Rejected extends ClientError {}
+export class ClientError extends Error {
+  override readonly name: string = 'ClientError';
+}
+export class RequestRejectedError extends ClientError {
+  override readonly name: string = 'RequestRejectedError';
+}
 
 function responseError(status: number = 500, message = 'Request failed') {
-  return status >= 400 && status < 500 ? new Rejected(message) : new ClientError(message);
+  return status >= 400 && status < 500
+    ? new RequestRejectedError(message)
+    : new ClientError(message);
 }
 
 export function call<T = unknown>(

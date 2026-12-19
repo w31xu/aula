@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { RecentRequest, RequestResult } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
-import { ClientError, call, identify, Rejected } from './client.ts';
+import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { checkRequest, guidance } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 
@@ -59,7 +59,7 @@ async function submit(
   try {
     await call(home, '/requests', 'POST', body);
   } catch (cause) {
-    if (cause instanceof Rejected) {
+    if (cause instanceof RequestRejectedError) {
       throw new ClientError(`Request rejected. ${cause.message}`, { cause });
     }
     throw new ClientError(`Acceptance unknown. ${checkRequest(body.requestId, home)}`, { cause });

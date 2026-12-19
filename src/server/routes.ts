@@ -40,17 +40,7 @@ function lifecycle(registry: Registry, runtime: Runtime) {
     if (bindings.read(id).sessionId !== session) {
       throw new HttpError(409, 'Session changed');
     }
-    try {
-      await bindings.replaceSession(runtime, id);
-    } catch (cause) {
-      if (
-        cause instanceof Error &&
-        cause.message === 'Cannot replace session with unresolved work'
-      ) {
-        throw new HttpError(409, cause.message, { cause });
-      }
-      throw cause;
-    }
+    await bindings.replaceSession(runtime, id);
   }
   async function change(id: string, action: string, body: HttpRequest['body']) {
     switch (action) {

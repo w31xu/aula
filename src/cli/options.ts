@@ -42,7 +42,9 @@ const OPTIONS = new Map([
   ['create', ['backend', 'workspace', 'instructions']],
 ]);
 
-export class UsageError extends Error {}
+export class UsageError extends Error {
+  override readonly name: string = 'UsageError';
+}
 export function usage(command: string, isInvalid = false) {
   const name = command ? `aula ${command}` : 'aula';
   const text = `Usage: ${name} ${HELP.get(command)}

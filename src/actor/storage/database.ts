@@ -32,13 +32,15 @@ function isTransient(error: unknown) {
   return primary === 5 || primary === 6; // SQLITE_BUSY or SQLITE_LOCKED
 }
 
-export class UnknownCommit extends Error {}
+export class UnknownCommitError extends Error {
+  override readonly name: string = 'UnknownCommitError';
+}
 
 function readToken(db: DatabaseSync) {
   try {
     return db.prepare('SELECT token FROM last_commit').get()?.token;
   } catch (cause) {
-    throw new UnknownCommit('Cannot confirm SQLite commit', { cause });
+    throw new UnknownCommitError('Cannot confirm SQLite commit', { cause });
   }
 }
 

@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { createConnection } from 'node:net';
+import { platform } from 'node:os';
 
 async function removeStale(path: string) {
   const file = lstatSync(path, { throwIfNoEntry: false });
@@ -30,7 +31,7 @@ async function removeStale(path: string) {
 }
 
 export async function listen(server: Server, path: string) {
-  if (Buffer.byteLength(path) > (process.platform === 'darwin' ? 103 : 107)) {
+  if (Buffer.byteLength(path) > (platform() === 'darwin' ? 103 : 107)) {
     throw new Error('Socket path too long');
   }
   await removeStale(path);

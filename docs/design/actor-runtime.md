@@ -251,8 +251,9 @@ is available. Freeing space alone never retries a recorded rejection.
 
 - `inspect()` lists all persisted actors, including stopped and failed ones.
   `inspect(id)` adds failure reason, head, pending count, occupancy, and limit.
-- Log failures to stderr using only actor ID, operation, reason code, and
-  message ID when available. Exclude payloads and raw exceptions or stacks.
+- Write one JSON object per runtime failure to stderr with `level` set to
+  `error`, a fixed `operation` and `reason`, and actor and message IDs when
+  available. Exclude payloads, raw exceptions, and stacks.
 - Set `handlerTimeoutMs` to request cancellation through `context.signal`
   once per turn. Use an integer from 1 to 2,147,483,647 milliseconds.
   By default handlers have no deadline. A late return completes normally

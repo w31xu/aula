@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { failureReason } from '../failure.ts';
+import { logFailure } from '../log.ts';
 import { createDispatcher } from './dispatcher.ts';
 import { snapshot, validate, validateContent } from './storage/messages.ts';
 import { openStorage } from './storage/open.ts';
@@ -57,10 +58,6 @@ function createContext(
   };
 }
 
-function report(actorId: string, messageId: string, reason: string) {
-  process.stderr.write(`${JSON.stringify({ actorId, messageId, reason })}\n`);
-}
-
 async function invoke(
   behavior: Behavior,
   message: Message,
@@ -112,21 +109,21 @@ function createRunner(
       behavior = supervisor.acquire(message.receiver, behaviorKey);
     } catch {
       storage.actors.fail(actorId);
-      report(actorId, message.id, 'factory_failure');
+      logFailure({ operation: 'factory', reason: 'factory_failure' }, actorId, message.id);
       return;
     }
-    if (!deliveries.claim(message.id)) {
+    if (!deliveries.claim(message)) {
       return;
     }
     const turn = createContext(message, inbox, timeout);
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     if (!result.success) {
       supervisor.discard(actorId);
-      deliveries.hold(message.id, result.reason);
-      report(actorId, message.id, result.reason);
+      deliveries.hold(message, result.reason);
+      logFailure({ operation: 'handler', reason: result.reason }, actorId, message.id);
       return;
     }
-    storage.complete(message.id, result.output);
+    storage.complete(message, result.output);
   }
 
   return run;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { createRuntime } from '../actor/runtime.ts';
+import { ConflictError } from '../failure.ts';
 
 type Runtime = Pick<ReturnType<typeof createRuntime>, 'stop' | 'inspect' | 'start'>;
 type Binding = Readonly<{ agentId: string; sessionId: string; reference: string | null }>;
@@ -39,7 +40,7 @@ export function createBindings(db: DatabaseSync) {
       status !== 'stopped' ||
       (head !== undefined && (head.status !== 'pending' || head.attempt !== 0))
     ) {
-      throw new Error('Cannot replace session with unresolved work');
+      throw new ConflictError('Cannot replace session with unresolved work');
     }
     // The fresh local ID is durable before the provider opens a conversation.
     const sessionId = randomUUID();

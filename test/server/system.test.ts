@@ -100,7 +100,12 @@ test('fatal storage failures stop admission, omit sensitive data and hold the in
   const stop = await f.start();
   assert.equal(f.cli('send', 'review', 'private input', '--id', 'lost', '--detach').status, 0);
   assert.deepEqual(await stop.exit, [1, null]);
-  assert.match(stop.logs(), /storage_failure/);
+  const failure = JSON.parse(stop.logs().trim());
+  assert.equal(failure.level, 'error');
+  assert.equal(failure.operation, 'storage');
+  assert.equal(failure.reason, 'storage_failure');
+  assert.equal(failure.actorId, f.agent.id);
+  assert.ok(failure.messageId);
   assert.doesNotMatch(stop.logs(), /private/);
   assert.equal(f.cli('list', '--all').status, 1);
   const close = await f.start();
@@ -113,7 +118,15 @@ test('logs omit raw provider errors and request content', async (t) => {
   const result = f.cli('send', 'review', 'exit', '--id', 'broken');
   assert.equal(result.status, 1);
   await f.stop();
-  assert.match(f.stop.logs(), /handler_failure/);
+  const event = JSON.parse(f.stop.logs().trim());
+  assert.deepEqual(event, {
+    level: 'error',
+    operation: 'handler',
+    actorId: f.agent.id,
+    messageId: event.messageId,
+    reason: 'handler_failure',
+  });
+  assert.ok(event.messageId);
   assert.doesNotMatch(f.stop.logs() + result.stderr, /private provider error|exit/);
 });
 

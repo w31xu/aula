@@ -1,5 +1,7 @@
+import { logFailure } from '../../log.ts';
+import type { Message, Outgoing } from '../types.ts';
 import { createActors } from './actors.ts';
-import { openDatabase, UnknownCommit } from './database.ts';
+import { openDatabase, UnknownCommitError } from './database.ts';
 import { createDeliveries } from './deliveries.ts';
 import { createFinalDelivery } from './final.ts';
 import { createInbox } from './inbox.ts';
@@ -8,7 +10,7 @@ import { createRecovery } from './recovery.ts';
 
 function isStorageError(error: unknown) {
   return (
-    error instanceof UnknownCommit ||
+    error instanceof UnknownCommitError ||
     (error instanceof Error && 'code' in error && error.code === 'ERR_SQLITE_ERROR')
   );
 }
@@ -43,10 +45,10 @@ function createStorageGate(
     await closing;
   }
 
-  function fail() {
+  function fail(actorId?: string, messageId?: string) {
     if (!hasFailed) {
       hasFailed = true;
-      process.stderr.write(`${JSON.stringify({ reason: 'storage_failure' })}\n`);
+      logFailure({ operation: 'storage', reason: 'storage_failure' }, actorId, messageId);
       beginShutdown();
       options.onStorageFailure?.();
     }
@@ -59,14 +61,17 @@ function createStorageGate(
   }
 
   // Block other turns synchronously, before a rejected promise reaches the dispatcher.
-  function guard<A extends unknown[], R>(call: (...args: A) => R) {
+  function guard<A extends unknown[], R>(
+    call: (...args: A) => R,
+    context?: NoInfer<(...args: A) => [actorId?: string | undefined, messageId?: string]>,
+  ) {
     return (...args: A) => {
       checkOpen();
       try {
         return call(...args);
       } catch (error) {
         if (isStorageError(error)) {
-          fail();
+          fail(...(context?.(...args) ?? []));
         }
         throw error;
       }
@@ -74,6 +79,35 @@ function createStorageGate(
   }
 
   return { guard, fail, isDraining: () => closing !== undefined, shutdown };
+}
+
+function actor(id: string): [string] {
+  return [id];
+}
+
+function turn(message?: Message): [string?, string?] {
+  return message ? [message.receiver.id, message.id] : [];
+}
+
+function sender(_key: string, output: Outgoing, input?: Message) {
+  return input ? turn(input) : actor(output.receiver.id);
+}
+
+function completion(
+  deliveries: ReturnType<typeof createDeliveries>,
+  deliver: ReturnType<typeof createFinalDelivery>,
+  wake: (id: string) => void,
+) {
+  return (message: Message, output?: Envelope | string) => {
+    if (typeof output !== 'object') {
+      deliveries.acknowledge(message.id, output ?? null);
+      return;
+    }
+    const receiver = deliver(message.id, output);
+    if (receiver !== undefined) {
+      wake(receiver);
+    }
+  };
 }
 
 export function openStorage(
@@ -103,32 +137,33 @@ export function openStorage(
       maxContentBytes,
       all: guard(recovery.all),
       request: guard(inbox.request),
-      recent: guard(inbox.recent),
-      detail: guard(recovery.detail),
+      recent: guard(inbox.recent, actor),
+      detail: guard(recovery.detail, actor),
       listUnresolved: guard(recovery.listUnresolved),
-      resolve: guard((request: Parameters<typeof recovery.resolve>[0]) => {
-        if (isDraining()) {
-          throw new Error('Runtime is closed');
-        }
-        return recovery.resolve(request);
-      }),
-      actors: { start: guard(actors.start), stop: guard(actors.stop), fail: guard(actors.fail) },
-      complete: guard((input: string, output?: Envelope | string) => {
-        if (typeof output !== 'object') {
-          deliveries.acknowledge(input, output ?? null);
-          return;
-        }
-        const receiver = deliver(input, output);
-        if (receiver !== undefined) {
-          hooks.wake(receiver);
-        }
-      }),
-      inbox: { spawn: guard(inbox.spawn), send: guard(inbox.send) },
+      resolve: guard(
+        (request: Parameters<typeof recovery.resolve>[0]) => {
+          if (isDraining()) {
+            throw new Error('Runtime is closed');
+          }
+          return recovery.resolve(request);
+        },
+        ({ id }) => [undefined, id],
+      ),
+      actors: {
+        start: guard(actors.start, actor),
+        stop: guard(actors.stop, actor),
+        fail: guard(actors.fail, actor),
+      },
+      complete: guard(completion(deliveries, deliver, hooks.wake), turn),
+      inbox: {
+        spawn: guard(inbox.spawn, (_key, _behavior, input?) => turn(input)),
+        send: guard(inbox.send, sender),
+      },
       deliveries: {
-        pending: guard(deliveries.pending),
-        hold: guard(deliveries.hold),
-        isReady: guard(deliveries.isReady),
-        claim: guard((id: string) => !isDraining() && deliveries.claim(id)),
+        pending: guard(deliveries.pending, actor),
+        hold: guard(deliveries.hold, turn),
+        isReady: guard(deliveries.isReady, actor),
+        claim: guard((message: Message) => !isDraining() && deliveries.claim(message.id), turn),
       },
       candidates: deliveries.candidates(),
       shutdown,
