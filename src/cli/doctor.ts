@@ -1,3 +1,4 @@
+import type { HeldMessage, Resolution } from '../protocol.ts';
 import { call, identify } from './client.ts';
 import { type Args, UsageError } from './options.ts';
 
@@ -7,7 +8,10 @@ export async function doctor({ command, values, args }: Args) {
     if (args.length > 0 || Boolean(all) === Boolean(agent) || agent === '') {
       throw new UsageError(command);
     }
-    return call(home, agent ? `/holds?agentId=${await identify(home, agent)}` : '/holds');
+    return call<HeldMessage[]>(
+      home,
+      agent ? `/holds?agentId=${await identify(home, agent)}` : '/holds',
+    );
   }
   const [id, decision] = args;
   const revision = Number(values.revision);
@@ -21,5 +25,5 @@ export async function doctor({ command, values, args }: Args) {
   ) {
     throw new UsageError(command);
   }
-  return call(home, `/holds/${encodeURIComponent(id)}`, 'POST', { revision, decision });
+  return call<Resolution>(home, `/holds/${encodeURIComponent(id)}`, 'POST', { revision, decision });
 }

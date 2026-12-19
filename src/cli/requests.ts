@@ -1,22 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { RecentRequest, RequestResult } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, Rejected } from './client.ts';
 import { checkRequest, guidance } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 
-type Result = {
-  status: string;
-  reply: string | null;
-  reason?: string;
-  message: { id: string };
-  head?: { id: string; revision: number };
-};
 function lookup(home: string | undefined, id: string) {
   if (!isValidRequestId(id)) {
     throw new UsageError('show');
   }
-  return call<Result>(home, `/requests/${encodeURIComponent(id)}`);
+  return call<RequestResult>(home, `/requests/${encodeURIComponent(id)}`);
 }
 
 export async function show({ values, args }: Args) {
@@ -29,7 +23,7 @@ export async function show({ values, args }: Args) {
     throw new UsageError('show');
   }
   const id = await identify(home, agent);
-  return call(home, `/requests?agentId=${id}&limit=${count}`);
+  return call<RecentRequest[]>(home, `/requests?agentId=${id}&limit=${count}`);
 }
 
 export async function send({ values, args }: Args) {
@@ -88,15 +82,18 @@ async function waitForResult(home: string | undefined, requestId: string) {
   }
 }
 
-function diagnostic(home: string | undefined, result: Result) {
+function diagnostic(home: string | undefined, result: RequestResult) {
   if (result.status === 'discarded') {
     return 'Request accepted, then discarded.';
   }
+  if (result.status !== 'blocked') {
+    throw new Error('Unexpected request status');
+  }
   const { head, reason } = result;
   const queued =
-    head && head.id !== result.message.id
-      ? `Your message is queued behind ${head.id}.`
-      : 'Your message is waiting for recovery.';
+    head.id === result.message.id
+      ? 'Your message is waiting for recovery.'
+      : `Your message is queued behind ${head.id}.`;
   return [
     `Request accepted. Agent is blocked (${reason}).`,
     `${queued} Do not resend.`,

@@ -1,4 +1,5 @@
 import type { createRuntime } from '../actor/runtime.ts';
+import type { AgentDetails, AgentSummary, RemovedAgent } from '../protocol.ts';
 import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import type { createRegistry } from './registry.ts';
@@ -15,7 +16,7 @@ function management(registry: Registry) {
       throw new HttpError(409, 'Agent busy');
     }
   }
-  async function manage(id: string, change: () => Promise<unknown>) {
+  async function manage<T>(id: string, change: () => Promise<T>) {
     admit(id);
     const result = change();
     active.set(id, result);
@@ -30,7 +31,7 @@ function management(registry: Registry) {
 
 function lifecycle(registry: Registry, runtime: Runtime) {
   const { agents, bindings } = registry;
-  function inspect(id: string) {
+  function inspect(id: string): AgentDetails {
     const agent = agents.get(id);
     const { status, reason } = runtime.inspect(id);
     return { ...agent, status, reason, sessionId: bindings.read(id).sessionId };
@@ -58,7 +59,7 @@ function lifecycle(registry: Registry, runtime: Runtime) {
           throw new HttpError(409, 'Mailbox must be empty');
         }
         await registry.retire(runtime, id);
-        return { id };
+        return { id } satisfies RemovedAgent;
       case 'start':
         if (runtime.inspect(id).status !== 'enabled') {
           runtime.start(id);
@@ -103,7 +104,7 @@ export function routes(registry: Registry, runtime: Runtime) {
       return inspect(registry.create(runtime, body));
     }
     if (method === 'GET' && path === '/agents') {
-      return registry.agents.list().map(({ id, name, backend }) => {
+      return registry.agents.list().map(({ id, name, backend }): AgentSummary => {
         const { status, reason } = runtime.inspect(id);
         return { id, name, backend, status, reason };
       });

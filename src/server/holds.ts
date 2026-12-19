@@ -1,15 +1,16 @@
 import type { createRuntime } from '../actor/runtime.ts';
+import type { HeldMessage, Resolution } from '../protocol.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import type { createRegistry } from './registry.ts';
 
-type Manage = (id: string, change: () => Promise<unknown>) => Promise<unknown>;
+type Manage = (id: string, change: () => Promise<Resolution>) => Promise<Resolution>;
 
 export function holds(
   runtime: ReturnType<typeof createRuntime>,
   agents: ReturnType<typeof createRegistry>['agents'],
   manage: Manage,
 ) {
-  function list(id: string | null) {
+  function list(id: string | null): HeldMessage[] {
     if (id !== null) {
       agents.get(id);
     }

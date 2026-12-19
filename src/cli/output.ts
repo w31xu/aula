@@ -1,8 +1,19 @@
 import type { loadConfig } from '../config.ts';
+import type {
+  AgentDetails,
+  AgentSummary,
+  HeldMessage,
+  RecentRequest,
+  RemovedAgent,
+  RequestResult,
+  Resolution,
+} from '../protocol.ts';
 import { guidance } from './guidance.ts';
 import type { Args } from './options.ts';
 
-type Row = Record<string, unknown>;
+type Rows = AgentSummary[] | RecentRequest[] | HeldMessage[];
+type Result =
+  Rows | AgentDetails | RequestResult | Resolution | RemovedAgent | ReturnType<typeof loadConfig>;
 
 function cell(value: unknown): string {
   if (value === undefined || value === null || value === '') {
@@ -35,11 +46,11 @@ function label(key: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function details(row: Row): string {
+function details(row: object): string {
   return Object.entries(row)
     .map(([key, value]) => {
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        return `${label(key)}\n  ${details(value as Row).replaceAll('\n', '\n  ')}`;
+        return `${label(key)}\n  ${details(value).replaceAll('\n', '\n  ')}`;
       }
       const shown = key === 'createdAt' ? new Date(Number(value)).toISOString() : cell(value);
       return `${label(key).padEnd(14)}  ${shown}`;
@@ -66,45 +77,46 @@ function configs({ paths, values, sources }: ReturnType<typeof loadConfig>) {
   return `${details(paths)}\n\n${table(rows)}`;
 }
 
-function held(row: Row, home?: string) {
-  const message = row.message as Row;
-  const hint = guidance(home, String(row.reason), {
-    id: String(message.id),
-    revision: Number(row.revision),
-  });
-  return row.reason === 'session_in_use' ? `${details(row)}\n${hint}` : details(row);
+function held(row: HeldMessage, home?: string) {
+  const text = details(row);
+  if (row.reason !== 'session_in_use') {
+    return text;
+  }
+  const hint = guidance(home, row.reason, { id: row.message.id, revision: row.revision });
+  return `${text}\n${hint}`;
 }
 
-export function formatResult({ command, values }: Args, data: unknown) {
-  if (values.json) {
+function formatRows(rows: Rows, { command, values }: Args) {
+  const agents = [['NAME', 'BACKEND', 'STATUS', 'REASON']];
+  const requests = [['REQUEST ID', 'SUBMITTED', 'STATUS']];
+  const holds: string[] = [];
+  for (const row of rows) {
+    if ('agent' in row) {
+      holds.push(held(row, values.home));
+    } else if ('requestId' in row) {
+      requests.push([cell(row.requestId), new Date(row.createdAt).toISOString(), row.status]);
+    } else {
+      agents.push([row.name, row.backend, row.status, row.reason].map(cell));
+    }
+  }
+  if (command === 'doctor held') {
+    return holds.join('\n\n') || 'No held messages.';
+  }
+  return table(command === 'list' ? agents : requests);
+}
+
+export function formatResult(args: Args, data: Result) {
+  if (args.values.json) {
     return JSON.stringify(data, null, 2);
   }
-  if (command === 'doctor configs') {
-    return configs(data as ReturnType<typeof loadConfig>);
+  if ('paths' in data) {
+    return configs(data);
   }
-  if (!Array.isArray(data)) {
-    const row = data as Row;
-    if (row.status === 'blocked') {
-      return `${details(row)}\n\n${guidance(values.home, String(row.reason), row.head as { id: string; revision: number })}`;
-    }
-    return details(row);
+  if (Array.isArray(data)) {
+    return formatRows(data, args);
   }
-  const rows: Row[] = data;
-  if (command === 'doctor held') {
-    return rows.map((row) => held(row, values.home)).join('\n\n') || 'No held messages.';
+  if ('head' in data) {
+    return `${details(data)}\n\n${guidance(args.values.home, data.reason, data.head)}`;
   }
-  if (command === 'list') {
-    return table([
-      ['NAME', 'BACKEND', 'STATUS', 'REASON'],
-      ...rows.map((row) => [row.name, row.backend, row.status, row.reason].map(cell)),
-    ]);
-  }
-  return table([
-    ['REQUEST ID', 'SUBMITTED', 'STATUS'],
-    ...rows.map((row) => [
-      cell(row.requestId),
-      new Date(Number(row.createdAt)).toISOString(),
-      cell(row.status),
-    ]),
-  ]);
+  return details(data);
 }

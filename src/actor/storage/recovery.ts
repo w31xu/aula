@@ -36,6 +36,7 @@ function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean)
     throw new Error('Unknown actor');
   }
   const head = db.prepare(`${HEADS} AND actor_id=?`).get(id);
+  const reason = head?.rejection_reason == null ? null : String(head.rejection_reason);
   const counts = db
     .prepare(`SELECT count(*) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
     FROM deliveries WHERE actor_id=? AND status NOT IN ('completed','discarded')`)
@@ -45,7 +46,7 @@ function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean)
     behaviorKey: String(actor.behavior_key),
     isRunning,
     status: String(actor.status),
-    reason: actor.status === 'failed' ? 'factory_failure' : (head?.rejection_reason ?? null),
+    reason: actor.status === 'failed' ? 'factory_failure' : reason,
     head: head && {
       id: String(head.message_id),
       status: String(head.status),
@@ -99,7 +100,7 @@ function unresolved(db: DatabaseSync, hooks: Hooks) {
         decisions: decisions(String(row.status)),
         operations: operations(db, input),
         output: row.prepared_output === null ? undefined : outputOf(String(row.prepared_output)),
-        reason: row.rejection_reason ?? 'unknown_outcome',
+        reason: String(row.rejection_reason ?? 'unknown_outcome'),
       };
     });
 }
@@ -163,7 +164,7 @@ function readResolution(db: DatabaseSync, id: string) {
     id,
     status: String(row.status),
     revision: Number(row.revision),
-    reason: row.rejection_reason,
+    reason: row.rejection_reason === null ? null : String(row.rejection_reason),
   };
 }
 

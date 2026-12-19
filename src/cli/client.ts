@@ -1,5 +1,6 @@
 import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
+import type { AgentSummary } from '../protocol.ts';
 
 export class ClientError extends Error {}
 export class Rejected extends ClientError {}
@@ -50,7 +51,7 @@ export function call<T = unknown>(
 }
 
 export async function identify(home: string | undefined, name: string) {
-  const agents = await call<{ id: string; name: string }[]>(home, '/agents');
+  const agents = await call<AgentSummary[]>(home, '/agents');
   const agent = agents.find((item) => item.name === name);
   if (agent === undefined) {
     throw new ClientError('Unknown agent');

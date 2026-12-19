@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import type { Head } from '../protocol.ts';
 
 function quote(value: string) {
   return /^[a-zA-Z0-9_./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
@@ -15,7 +16,7 @@ export function checkRequest(id: string, home?: string) {
 export function guidance(
   home: string | undefined,
   reason: string | undefined,
-  head?: { id: string; revision: number },
+  head?: Pick<Head, 'id' | 'revision'>,
 ) {
   if (reason === 'session_in_use' && head) {
     return `Close the other client using this session, then run:\n  ${cli(home)} doctor resolve ${quote(head.id)} retry --revision ${head.revision}`;
