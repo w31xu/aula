@@ -267,11 +267,43 @@ test('restarting with reduced permissions revokes delegation on the same bot ses
   await stop();
 });
 
+test('a result at a stopped caller does not mean the original input is queued', async (t) => {
+  const f = await setup(t);
+  const args = ['send', 'alice', 'wait for bob', '--id', 'root'];
+  assert.equal(f.cli(...args, '--detach').status, 0);
+  await until(() => existsSync(join(f.bob.workspace, 'events')));
+  assert.equal(f.cli('stop', 'alice').status, 0);
+  writeFileSync(join(f.bob.workspace, 'release'), '');
+  const blocked = f.cli(...args, '--json');
+  assert.equal(blocked.status, 1, blocked.stderr);
+  const result = JSON.parse(blocked.stdout);
+  assert.equal(result.reason, 'stopped');
+  assert.notEqual(result.head.id, result.message.id);
+  const shown = f.cli('show', 'root');
+  assert.equal(shown.status, 0);
+  for (const text of [blocked.stderr, shown.stdout]) {
+    assert.doesNotMatch(text, /queued behind/);
+    assert.ok(text.includes(`Waiting on agent "alice" at ${result.head.id}`));
+    assert.match(text, /Do not resend/);
+    assert.match(text, /inspect -- alice/);
+  }
+  assert.equal(result.queuedBehindHead, false);
+  assert.match(blocked.stderr, /show -- root/);
+  assert.doesNotMatch(shown.stdout, /show -- root|Queued Behind Head/);
+  assert.equal(f.cli('start', 'alice').status, 0);
+  assert.equal((await call<RequestResult>(f.home, '/requests/root?wait')).reply, 'Alice: OK');
+  await f.stop();
+});
+
 test('a downstream failure identifies the agent by name for send and show', async (t) => {
   const f = await setup(t);
   const response = f.cli('send', 'alice', 'blocked probe', '--id', 'blocked');
   assert.equal(response.status, 1);
-  assert.match(response.stderr, /Waiting on agent "bob"/);
+  for (const text of [response.stderr, f.cli('show', 'blocked').stdout]) {
+    assert.match(text, /Waiting on agent "bob"/);
+    assert.match(text, /Do not resend/);
+    assert.match(text, /doctor held --agent=bob/);
+  }
   const shown = JSON.parse(f.cli('--json', 'show', 'blocked').stdout);
   assert.equal(shown.blockerName, 'bob');
   assert.equal(shown.blocker, f.bob.id);

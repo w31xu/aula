@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { RecentRequest, RequestResult } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
-import { checkRequest, guidance } from './guidance.ts';
+import { blockedGuidance, checkRequest } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 import { callingTurn } from './turn.ts';
 
@@ -97,20 +97,5 @@ function diagnostic(home: string | undefined, result: RequestResult) {
   if (result.status !== 'blocked') {
     throw new Error('Unexpected request status');
   }
-  const { head, reason } = result;
-  let queued =
-    head.id === result.message.id
-      ? 'Your message is waiting for recovery.'
-      : `Your message is queued behind ${head.id}.`;
-  if (result.blocker !== result.message.receiver.id) {
-    queued = `Waiting on agent ${JSON.stringify(result.blockerName)} at ${head.id}.`;
-  }
-  return [
-    `Request accepted. Agent is blocked (${reason}).`,
-    `${queued} Do not resend.`,
-    guidance(home, reason, head, {
-      name: result.blockerName,
-      requestId: result.requestId,
-    }),
-  ].join('\n');
+  return `Request accepted. Agent is blocked (${result.reason}).\n${blockedGuidance(home, result, 'send')}`;
 }

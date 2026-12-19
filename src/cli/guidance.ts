@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { Head } from '../protocol.ts';
+import type { Head, RequestResult } from '../protocol.ts';
 
 function quote(value: string) {
   return /^[a-zA-Z0-9_./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
@@ -17,7 +17,7 @@ export function guidance(
   home: string | undefined,
   reason: string | undefined,
   head: Pick<Head, 'id' | 'revision' | 'attempt'>,
-  { name, requestId }: { name: string; requestId?: string },
+  name: string,
 ) {
   if (reason === 'session_in_use') {
     const steps = [
@@ -31,15 +31,29 @@ export function guidance(
       'Close any remaining writer, then retry the held message without resending:',
       `  ${cli(home)} doctor resolve ${quote(head.id)} retry --revision ${head.revision}`,
     );
-    if (requestId !== undefined) {
-      steps.push(`Check the original request: ${cli(home)} show -- ${quote(requestId)}`);
-    }
     return steps.join('\n');
   }
   if (reason === 'stopped' || reason === 'factory_failure') {
     return `Check the agent before starting it: ${cli(home)} inspect -- ${quote(name)}`;
   }
-  return `Review the held message and any external effects before choosing a decision:\n  ${cli(home)} doctor held --all`;
+  return `Review the held message and any external effects before choosing a decision:\n  ${cli(home)} doctor held --agent=${quote(name)}`;
+}
+
+export function blockedGuidance(
+  home: string | undefined,
+  result: Extract<RequestResult, { status: 'blocked' }>,
+  command: 'send' | 'show',
+) {
+  const { blockerName, head, reason, queuedBehindHead } = result;
+  const agent = JSON.stringify(blockerName);
+  const waiting = queuedBehindHead
+    ? `Your message for agent ${agent} is queued behind ${head.id}.`
+    : `Waiting on agent ${agent} at ${head.id}.`;
+  const steps = [`${waiting} Do not resend.`, guidance(home, reason, head, blockerName)];
+  if (command === 'send') {
+    steps.push(`Check the original request: ${cli(home)} show -- ${quote(result.requestId)}`);
+  }
+  return steps.join('\n');
 }
 
 export function resetGuidance(

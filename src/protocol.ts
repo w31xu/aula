@@ -29,7 +29,14 @@ export type Head = NonNullable<ReturnType<Runtime['inspect']>['head']>;
 export type RequestState =
   | { status: 'pending' | 'completed' | 'discarded' }
   | { status: 'running'; runningAgents?: string[] }
-  | { status: 'blocked'; reason: string; head: Head; blocker: string; blockerName: string };
+  | {
+      status: 'blocked';
+      reason: string;
+      head: Head;
+      blocker: string;
+      blockerName: string;
+      queuedBehindHead: boolean;
+    };
 export type RequestResult = RequestState & {
   requestId: string;
   message: Message;

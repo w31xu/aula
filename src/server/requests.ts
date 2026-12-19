@@ -65,7 +65,11 @@ function activeState(
   if (!blocked) {
     throw new Error('Missing request dependency');
   }
-  return { ...blocked, blockerName: nameOf(blocked.blocker) };
+  return {
+    ...blocked,
+    blockerName: nameOf(blocked.blocker),
+    queuedBehindHead: root.status === 'pending' && root.id !== blocked.head.id,
+  };
 }
 
 function submit(runtime: Runtime, admit: (id: string) => void, body: Input) {

@@ -8,7 +8,7 @@ import type {
   RequestResult,
   Resolution,
 } from '../protocol.ts';
-import { guidance } from './guidance.ts';
+import { blockedGuidance, guidance } from './guidance.ts';
 import type { Args } from './options.ts';
 
 type Rows = ListedAgent[] | RecentRequest[] | HeldMessage[];
@@ -98,7 +98,7 @@ function held(row: HeldMessage, home?: string) {
     home,
     row.reason,
     { id: row.message.id, revision: row.revision, attempt: row.attempt },
-    { name: row.agent.name },
+    row.agent.name,
   );
   return `${text}\n${hint}`;
 }
@@ -141,7 +141,8 @@ export function formatResult(args: Args, data: Result) {
     return formatRows(data, args);
   }
   if ('head' in data) {
-    return `${details(data)}\n\n${guidance(args.values.home, data.reason, data.head, { name: data.blockerName })}`;
+    const { queuedBehindHead: _, ...request } = data;
+    return `${details(request)}\n\n${blockedGuidance(args.values.home, data, 'show')}`;
   }
   return details(data);
 }

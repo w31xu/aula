@@ -188,9 +188,15 @@ Stopping a coordinator leaves downstream work free to run. Once a result
 queues at the stopped coordinator, that branch is blocked. A turn draining
 during `stop` still owns its input until it settles. A running branch takes
 priority over queued work. When no branch can proceed, report the blocking actor's
-ID and name, the head, and the reason. Both reads use the same durable
-state. Disconnecting cancels only the wait. The CLI reports discarded or
-blocked work as an error.
+ID and name, the head, and the reason. For a blocked request,
+`queuedBehindHead` is true only if the original input is pending behind
+another message. A deferred input can wait for a result at the original
+agent. Both reads use the same durable state. Disconnecting cancels only
+the wait.
+
+For blocked work, `send` and `show` identify the same agent and message
+and suggest recovery without resending. A successful `show` exits with
+status 0 even when the request is blocked.
 
 ## Recovering held work
 

@@ -115,6 +115,9 @@ function captureDirectory() {
 }
 
 async function collaboration() {
+  if (prompt === 'wait for bob') {
+    return delegate('paused');
+  }
   if (prompt === 'blocked probe') {
     return delegate('exit');
   }
@@ -164,15 +167,19 @@ async function collaboration() {
     return { type: 'reply', content: 'reviewed' };
   }
   if (prompt.startsWith('{"input":')) {
-    const result = JSON.parse(prompt);
-    if (result.input === 'fanout') {
-      assert.equal(cli('send', 'bob', 'denied').status, 1);
-      return result.result === 'reply' ? { type: 'defer' } : { type: 'reply', content: 'both' };
-    }
-    const name = result.input === 'delegate' ? 'Alice' : 'Bob';
-    return { type: 'reply', content: `${name}: ${result.content}` };
+    return answerResult();
   }
   return;
+}
+
+function answerResult() {
+  const result = JSON.parse(prompt);
+  if (result.input === 'fanout') {
+    assert.equal(cli('send', 'bob', 'denied').status, 1);
+    return result.result === 'reply' ? { type: 'defer' } : { type: 'reply', content: 'both' };
+  }
+  const name = ['delegate', 'wait for bob'].includes(result.input) ? 'Alice' : 'Bob';
+  return { type: 'reply', content: `${name}: ${result.content}` };
 }
 
 async function answerCodex() {

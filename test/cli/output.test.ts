@@ -45,7 +45,10 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.doesNotMatch(shown, /inspect NAME|show -- busy/);
   const queued = f.cli('send', 'review', 'hello', '--id', 'later', '--json');
   assert.equal(queued.status, 1);
-  assert.match(queued.stderr, /queued behind/);
+  for (const text of [queued.stderr, f.cli('show', 'later').stdout]) {
+    assert.ok(text.includes(`queued behind ${head.message.id}`));
+    assert.match(text, /Do not resend/);
+  }
   assert.ok(queued.stderr.includes(command));
   assert.equal(JSON.parse(queued.stdout).requestId, 'later');
   unlinkSync(join(f.agent.workspace, 'writer'));
@@ -67,6 +70,7 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.match(blocked.stderr, /show -- busy/);
   assert.match(queued.stderr, /show -- later/);
   const saved = JSON.parse(f.cli('--json', 'show', 'later').stdout);
+  assert.equal(saved.queuedBehindHead, true);
   assert.equal(saved.reason, 'session_in_use');
   assert.equal(saved.head.id, head.message.id);
   const rejected = f.cli('send', 'review', 'changed', '--id', 'busy');
