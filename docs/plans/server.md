@@ -63,9 +63,9 @@ reaches a running server if the configuration file becomes invalid.
 
 ## 3. Send a request and read its result
 
-- [x] Send directly to the selected agent. Check existing requests before
-  admission with `runtime.request(requestId)`. Add a runtime query for
-  recent external requests by actor.
+- [x] Send external requests directly to the selected bot. Check for an
+  existing request with `runtime.request(requestId)` before admission.
+  Query recent external requests by actor.
 - [x] Derive [results](../design/server.md#results) from the delivery and
   mailbox. Wire `send`, `--detach`, `--id`, and both forms of `show`.
 

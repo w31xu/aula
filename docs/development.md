@@ -14,6 +14,7 @@ shows help with no arguments, `-h`, or `--help`. Use `--json` in scripts.
 ```sh
 aula doctor configs --check
 aula doctor configs --home /path/to/installation
+aula create alice --role bot --backend codex
 aula list --all
 aula list --all --json
 ```

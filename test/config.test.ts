@@ -10,7 +10,7 @@ function setup(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'aula-config-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const file = join(home, 'config.toml');
-  const backends = { codex: { model: 'model-a', workspace: home } };
+  const backends = { codex: { model: 'model-a' } };
   return {
     home,
     file,
@@ -27,7 +27,7 @@ test('effective values are immutable and diagnostics distinguish explicit defaul
   const first = loadConfig(home);
   assert.equal(first.values.concurrency, 1);
   assert.equal(first.sources['runtime.concurrency'], 'default');
-  assert.equal(first.sources['backends.codex.workspace'], 'file');
+  assert.equal(first.sources['backends.codex.model'], 'file');
   assert.deepEqual(first.values.backends, backends);
   assert.ok(Object.isFrozen(first.values.backends.codex));
   assert.ok(Object.isFrozen(first.values.backends));
@@ -57,12 +57,6 @@ test('configuration errors identify invalid fields without printing input', (t) 
     [{ backends: { pi: {} } }, 'backends.pi.model'],
     [{ backends: { agy: { ...backends.codex, model: ' ' } } }, 'backends.agy.model'],
     [{ backends: { pi: { ...backends.codex, extra: true } } }, 'backends.pi'],
-    [{ backends: { pi: { model: 'test', workspace: 'relative' } } }, 'backends.pi.workspace'],
-    [{ backends: { codex: { model: 'test', workspace: file } } }, 'backends.codex.workspace'],
-    [
-      { backends: { agy: { model: 'test', workspace: join(home, 'missing') } } },
-      'backends.agy.workspace',
-    ],
     ...[0, -1, 1.5, false, 'private text', Number.MAX_SAFE_INTEGER + 1].map(
       (concurrency) => [{ backends, runtime: { concurrency } }, 'runtime.concurrency'] as const,
     ),
@@ -101,20 +95,31 @@ test('agent settings use the snapshot and validate the selected workspace at cre
   write({ backends });
   const { values } = loadConfig(home);
   write({ backends: { pi: backends.codex } });
-  const defaults = resolveAgentConfig(values, { backend: 'codex' });
-  assert.deepEqual(defaults, { backend: 'codex', ...backends.codex, instructions: '' });
+  const defaults = resolveAgentConfig(values, { role: 'bot', backend: 'codex' });
+  assert.deepEqual(defaults, { role: 'bot', backend: 'codex', ...backends.codex });
   assert.ok(Object.isFrozen(defaults));
-  const override = { backend: 'codex', workspace: tmpdir(), instructions: 'Review.' };
+  const override = {
+    role: 'worker',
+    backend: 'codex',
+    workspace: tmpdir(),
+    instructions: 'Review.',
+  };
   assert.deepEqual(resolveAgentConfig(values, override), { ...override, model: 'model-a' });
   assert.deepEqual(values.backends, backends);
   for (const backend of ['pi', 'constructor', '__proto__']) {
-    assert.throws(() => resolveAgentConfig(values, { backend }), /backend/);
+    assert.throws(() => resolveAgentConfig(values, { backend, role: 'bot' }), /backend/);
   }
   for (const workspace of ['relative', file, join(home, 'missing')]) {
-    assert.throws(() => resolveAgentConfig(values, { backend: 'codex', workspace }), /workspace/);
+    assert.throws(
+      () => resolveAgentConfig(values, { role: 'worker', backend: 'codex', workspace }),
+      /workspace/,
+    );
   }
   rmSync(home, { recursive: true });
-  assert.throws(() => resolveAgentConfig(values, { backend: 'codex' }), /workspace/);
+  assert.throws(
+    () => resolveAgentConfig(values, { role: 'worker', backend: 'codex' }),
+    /workspace/,
+  );
 });
 
 test('agent settings reject malformed creation options from JSON', (t) => {
@@ -125,7 +130,7 @@ test('agent settings reject malformed creation options from JSON', (t) => {
     assert.throws(() => resolveAgentConfig(values, JSON.parse(json)), /backend/);
   }
   for (const instructions of [null, 42, 'invalid\0text']) {
-    const json = JSON.stringify({ backend: 'codex', instructions });
+    const json = JSON.stringify({ role: 'worker', backend: 'codex', instructions });
     assert.throws(() => resolveAgentConfig(values, JSON.parse(json)), /instructions/);
   }
 });

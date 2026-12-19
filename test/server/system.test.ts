@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -24,7 +24,7 @@ test('one installation resumes only until reset and retains results after retire
   assert.equal(send('three').stdout, 'OK\n');
   assert.equal(f.cli('remove', 'review').status, 0);
   assert.deepEqual(
-    events(f.paths.home).filter((x) => x.startsWith('thread/')),
+    events(f.agent.workspace).filter((x) => x.startsWith('thread/')),
     ['thread/start', 'thread/resume', 'thread/start'],
   );
   assert.equal(JSON.parse(f.cli('--json', 'show', 'two').stdout).reply, 'OK');
@@ -35,10 +35,7 @@ test('abrupt exit holds interrupted turns and resumes only eligible inputs', asy
   const f = await reviewer(t);
   const { home } = f.paths;
   const create = (name: string) =>
-    JSON.parse(
-      f.cli('--json', 'create', name, '--backend', 'codex', '--instructions', 'Review changes.')
-        .stdout,
-    );
+    JSON.parse(f.cli('--json', 'create', name, '--role', 'bot', '--backend', 'codex').stdout);
   const other = create('other');
   create('disabled');
   assert.equal(f.cli('stop', 'disabled').status, 0);
@@ -52,17 +49,21 @@ test('abrupt exit holds interrupted turns and resumes only eligible inputs', asy
   });
   assert.equal(JSON.parse(f.cli('--json', 'show', 'interrupted').stdout).status, 'running');
   assert.equal(JSON.parse(f.cli('--json', 'show', 'queued').stdout).status, 'pending');
-  for (let i = 0; i < 200 && events(home).filter((x) => x === 'turn/start').length < 2; i++) {
+  for (
+    let i = 0;
+    i < 200 && events(f.agent.workspace).filter((x) => x === 'turn/start').length < 2;
+    i++
+  ) {
     await delay(10);
   }
-  assert.equal(events(home).filter((x) => x === 'turn/start').length, 2);
+  assert.equal(events(f.agent.workspace).filter((x) => x === 'turn/start').length, 2);
   await f.stop('SIGKILL');
   const stop = await f.start();
   assert.equal(JSON.parse(f.cli('--json', 'show', 'done').stdout).reply, 'OK');
   assert.equal(JSON.parse(f.cli('--json', 'show', 'blocked').stdout).reason, 'unknown_outcome');
   assert.equal(JSON.parse(f.cli('--json', 'inspect', 'disabled').stdout).status, 'stopped');
   assert.equal(f.cli('send', 'other', 'hello', '--id', 'queued').stdout, 'OK\n');
-  assert.equal(events(home).filter((x) => x === 'turn/start').length, 3);
+  assert.equal(events(f.agent.workspace).filter((x) => x === 'turn/start').length, 2);
   await stop();
 });
 
@@ -77,7 +78,7 @@ test('shutdown drains a live turn without claiming the next input', async (t) =>
   for (let i = 0; i < 100 && existsSync(socket); i++) {
     await delay(10);
   }
-  writeFileSync(join(home, 'release'), '');
+  writeFileSync(join(f.agent.workspace, 'release'), '');
   assert.deepEqual(await exiting, [0, null]);
   const db = new DatabaseSync(f.paths.database);
   const rows = db.prepare('SELECT status FROM deliveries ORDER BY sequence').all();
@@ -139,21 +140,10 @@ test('shutdown stops dispatch while another agent is still being reset', async (
     stringify({ ...parse(readFileSync(file, 'utf8')), runtime: { concurrency: 2 } }),
   );
   const stop = await f.start();
-  const workspace = join(home, 'other');
-  mkdirSync(workspace);
   const other = JSON.parse(
-    f.cli(
-      '--json',
-      'create',
-      'other',
-      '--backend',
-      'codex',
-      '--instructions',
-      'Review changes.',
-      '--workspace',
-      workspace,
-    ).stdout,
+    f.cli('--json', 'create', 'other', '--role', 'bot', '--backend', 'codex').stdout,
   );
+  const workspace = other.workspace;
   const send = (agentId: string, content: string, requestId: string) =>
     call(home, '/requests', 'POST', { agentId, content, requestId });
   await send(f.agent.id, 'paused', 'first');
@@ -184,7 +174,7 @@ test('shutdown stops dispatch while another agent is still being reset', async (
     }
     await delay(10);
   }
-  writeFileSync(join(home, 'release'), '');
+  writeFileSync(join(f.agent.workspace, 'release'), '');
   assert.deepEqual(await exiting, [0, null]);
   const db = new DatabaseSync(database);
   const last = db
@@ -205,17 +195,14 @@ for (const PROMPT of ['cancel', 'ignore']) {
     appendFileSync(f.paths.file, '\n[runtime]\nhandler_timeout_ms = 1200\n');
     const stop = await f.start();
     assert.match(f.cli('doctor', 'configs').stdout, /runtime\.handler_timeout_ms\s+1200\s+file/);
-    assert.equal(
-      f.cli('create', 'second', '--backend', 'codex', '--instructions', 'Review changes.').status,
-      0,
-    );
+    assert.equal(f.cli('create', 'second', '--role', 'bot', '--backend', 'codex').status, 0);
     assert.equal(f.cli('send', 'review', PROMPT, '--id', 'slow', '--detach').status, 0);
     assert.equal(f.cli('send', 'second', 'hello').stdout, 'OK\n');
     const [head] = JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout);
     assert.equal(head.reason, 'handler_timeout');
     assert.equal(head.attempt, 1);
-    assert.ok(events(f.paths.home).includes('turn/interrupt'));
-    assert.equal(events(f.paths.home).filter((x) => x === 'turn/start').length, 2);
+    assert.ok(events(f.agent.workspace).includes('turn/interrupt'));
+    assert.equal(events(f.agent.workspace).filter((x) => x === 'turn/start').length, 1);
     assert.deepEqual(await stop(), [0, null]);
   });
 }

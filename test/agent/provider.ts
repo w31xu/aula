@@ -37,6 +37,13 @@ function openThread(id: unknown, thread: string | undefined) {
   send({ id, error: { code: -32600, message } });
 }
 
+function checkInstructions(value: string) {
+  if (existsSync('SOUL.md')) {
+    appendFileSync('instructions', `${JSON.stringify(value)}\n`);
+  } else {
+    assert.match(value, /Review changes/);
+  }
+}
 async function codex({ id, method, params }: Record<string, unknown>) {
   const config = params as {
     cwd: string;
@@ -56,7 +63,7 @@ async function codex({ id, method, params }: Record<string, unknown>) {
     assert.equal(config.approvalPolicy, 'never');
     assert.equal(realpathSync(config.cwd), realpathSync('.'));
     assert.equal(config.model, 'test-model');
-    assert.match(config.developerInstructions, /Review changes/);
+    checkInstructions(config.developerInstructions);
     openThread(id, config.threadId);
   }
   if (method === 'turn/start') {

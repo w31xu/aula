@@ -51,7 +51,7 @@ test('doctor resolves the observed head once without starting stopped agents', a
   const discarded = JSON.parse(f.cli('--json', 'show', 'another').stdout);
   assert.equal(discarded.status, 'discarded');
   assert.equal(discarded.reply, null);
-  const events = readFileSync(join(f.paths.home, 'events'), 'utf8');
+  const events = readFileSync(join(f.agent.workspace, 'events'), 'utf8');
   assert.equal(events.split('turn/start').length - 1, 4);
   await f.stop();
 });
@@ -69,7 +69,7 @@ test('live turns cannot be resolved', async (t) => {
     call(f.paths.home, `/holds/${receipt.id}`, 'POST', { revision: 1, decision: 'discard' }),
     /held/,
   );
-  writeFileSync(join(f.paths.home, 'release'), '');
+  writeFileSync(join(f.agent.workspace, 'release'), '');
   await f.stop();
 });
 
@@ -131,7 +131,7 @@ test('reapply reports a remaining refusal and delivers once after recovery', asy
   assert.equal(f.cli('send', 'review', 'hello').stdout, 'OK\n');
   assert.equal(held(), undefined);
   assert.equal(
-    readFileSync(join(f.paths.home, 'events'), 'utf8').split('turn/start').length - 1,
+    readFileSync(join(f.agent.workspace, 'events'), 'utf8').split('turn/start').length - 1,
     3,
   );
   await stop();
@@ -139,7 +139,7 @@ test('reapply reports a remaining refusal and delivers once after recovery', asy
 
 test('a busy Codex thread is diagnosed before submission and resumes only on retry', async (t) => {
   const f = await reviewer(t);
-  const writer = join(f.paths.home, 'writer');
+  const writer = join(f.agent.workspace, 'writer');
   const send = () => f.cli('send', 'review', 'hello', '--id', 'second');
   const show = () => JSON.parse(f.cli('--json', 'show', 'second').stdout);
   assert.equal(f.cli('send', 'review', 'hello').stdout, 'OK\n');
@@ -157,7 +157,7 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   assert.equal(head.reason, 'session_in_use');
   assert.equal(head.attempt, 1);
   assert.equal(send().status, 1);
-  const events = () => readFileSync(join(f.paths.home, 'events'), 'utf8').split('\n');
+  const events = () => readFileSync(join(f.agent.workspace, 'events'), 'utf8').split('\n');
   assert.equal(events().filter((x) => x === 'turn/start').length, 1);
   assert.equal(
     f.cli('doctor', 'resolve', head.message.id, 'retry', '--revision', String(head.revision))

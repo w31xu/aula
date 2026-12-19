@@ -23,7 +23,7 @@ test('reset checks the original session across lost responses, races and restart
   await assert.rejects(reset(f.agent.sessionId), /changed/);
   assert.deepEqual(await call(home, path), before);
   assert.equal(f.cli('send', 'review', 'hello').stdout, 'OK\n');
-  assert.match(readFileSync(join(home, 'events'), 'utf8'), /thread\/resume/);
+  assert.match(readFileSync(join(f.agent.workspace, 'events'), 'utf8'), /thread\/resume/);
   const results = await Promise.allSettled([reset(before.sessionId), reset(before.sessionId)]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(f.cli('reset', 'review').status, 0);
@@ -45,7 +45,9 @@ test('retirement recovers before name reuse and keeps receipts tied to original 
   db.exec("UPDATE agents SET stage='removing'");
   db.close();
   const stop = await f.start();
-  const next = JSON.parse(f.cli('--json', 'create', 'review', '--backend', 'codex').stdout);
+  const next = JSON.parse(
+    f.cli('--json', 'create', 'review', '--role', 'bot', '--backend', 'codex').stdout,
+  );
   assert.notEqual(next.id, f.agent.id);
   await assert.rejects(call(f.paths.home, `/agents/${f.agent.id}/stop`, 'POST'), /Unknown/);
   assert.deepEqual(await submit(), receipt);
@@ -78,7 +80,7 @@ test('stop drains the current turn and reset preserves unattempted work', async 
     await delay(10);
   }
   await assert.rejects(send('extra', 'hello'), /busy/);
-  writeFileSync(join(home, 'release'), '');
+  writeFileSync(join(f.agent.workspace, 'release'), '');
   await stopped;
   assert.equal(JSON.parse(f.cli('--json', 'show', 'live').stdout).reply, 'OK');
   assert.equal(JSON.parse(f.cli('--json', 'show', 'next').stdout).status, 'blocked');

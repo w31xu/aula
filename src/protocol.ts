@@ -6,13 +6,18 @@ type Runtime = ReturnType<typeof createRuntime>;
 export type AgentSummary = {
   id: string;
   name: string;
+  role: 'bot' | 'worker';
   backend: string;
   status: string;
   reason: string | null;
 };
 export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
-  ReturnType<typeof resolveAgentConfig> & { sessionId: string; backendSessionId?: string };
+  ReturnType<typeof resolveAgentConfig> & {
+    workspace: string;
+    sessionId: string;
+    backendSessionId?: string;
+  };
 export type Head = NonNullable<ReturnType<Runtime['inspect']>['head']>;
 export type RequestState =
   | { status: 'pending' | 'running' | 'completed' | 'discarded' }

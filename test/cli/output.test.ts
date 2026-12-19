@@ -10,8 +10,8 @@ import { installation, reviewer } from '../server/fixture.ts';
 test('default output is readable and --json keeps structured results', async (t) => {
   const f = await reviewer(t);
   const list = f.cli('list', '--all');
-  assert.match(list.stdout, /NAME\s+BACKEND\s+STATUS\s+REASON/);
-  assert.match(list.stdout, /review\s+codex\s+enabled\s+-/);
+  assert.match(list.stdout, /NAME\s+ROLE\s+BACKEND\s+STATUS\s+REASON/);
+  assert.match(list.stdout, /review\s+bot\s+codex\s+enabled\s+-/);
   const rows = JSON.parse(f.cli('--json', 'list', '--all').stdout);
   assert.equal(rows[0].id, f.agent.id);
   assert.match(f.cli('inspect', 'review').stdout, /Session ID\s+/);
@@ -29,7 +29,7 @@ test('default output is readable and --json keeps structured results', async (t)
 test('send separates blocked, queued and rejected requests and points at the actual head', async (t) => {
   const f = await reviewer(t);
   assert.equal(f.cli('send', 'review', 'hello').status, 0);
-  writeFileSync(join(f.paths.home, 'writer'), '');
+  writeFileSync(join(f.agent.workspace, 'writer'), '');
   const blocked = f.cli('send', 'review', 'hello', '--id', 'busy');
   assert.match(blocked.stderr, /Request accepted/);
   assert.match(blocked.stderr, /Do not resend/);
@@ -47,7 +47,7 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.match(queued.stderr, /queued behind/);
   assert.ok(queued.stderr.includes(command));
   assert.equal(JSON.parse(queued.stdout).requestId, 'later');
-  unlinkSync(join(f.paths.home, 'writer'));
+  unlinkSync(join(f.agent.workspace, 'writer'));
   for (const text of [
     blocked.stderr,
     queued.stderr,
@@ -139,7 +139,7 @@ test('inspect identifies a bound Codex thread without opening it', async (t) => 
   assert.match(output.trimEnd(), /Backend Session ID\s+thread-a$/);
   assert.doesNotMatch(f.cli('--json', 'list', '--all').stdout, /thread-a/);
   assert.doesNotMatch(f.cli('show', 'one').stdout, /thread-a/);
-  assert.doesNotMatch(readFileSync(join(f.paths.home, 'events'), 'utf8'), /thread\/resume/);
+  assert.doesNotMatch(readFileSync(join(f.agent.workspace, 'events'), 'utf8'), /thread\/resume/);
   assert.equal(f.cli('reset', 'review').status, 0);
   assert.equal(details().backendSessionId, undefined);
   assert.doesNotMatch(inspect(), /thread-a|Backend Session ID/);

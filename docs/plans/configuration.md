@@ -17,11 +17,12 @@ snapshots unchanged. Reject invalid settings without echoing their values.
 
 ## 2. Agent settings
 
-- [x] Resolve a configured backend's model, workspace, and instructions
-  from the loaded values and explicit creation options.
+- [x] Read the model from the configured backend. Validate the role and
+  [workspace rules](../design/collaboration.md#workspaces). Only workers
+  accept a project directory and explicit instructions.
 
 Change the file after loading. Confirm resolution uses the original snapshot,
-accepts an explicit workspace, and rejects an unavailable directory,
+accepts a worker project and rejects an unavailable directory,
 an unconfigured backend, or malformed creation options. Keep persistence
 and provider execution outside this module.
 

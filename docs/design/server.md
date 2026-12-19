@@ -17,11 +17,10 @@ Prepare the [configuration](configuration.md) and run `npm start` in the
 project directory. In another terminal, create an agent and send a request.
 
 ```sh
-aula create alice --backend codex --workspace ~/projects/aula \
-  --instructions "Review changes and report defects."
+aula create alice --role bot --backend codex
 aula list --all
 aula inspect alice
-aula send alice "Review the latest commit"
+aula send alice "Summarize our conversation"
 ```
 
 Startup requires a private home directory and rejects an empty path.
@@ -48,8 +47,8 @@ A new command using a reused name selects the new agent.
 
 | Command | Effect |
 | --- | --- |
-| `create NAME --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
-| `list --all` | Show names, backends, actor states, and failure reasons. |
+| `create NAME --role ROLE --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
+| `list --all` | Show names, roles, backends, actor states, and failure reasons. |
 | `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
 | `start NAME` | Enable a stopped or failed agent and schedule eligible work. |
@@ -94,7 +93,7 @@ again is a new request and can replace the conversation again.
 ## Requests
 
 ```sh
-request_id=$(aula send alice "Review the latest commit" --detach)
+request_id=$(aula send alice "Summarize our conversation" --detach)
 aula show "$request_id"
 aula show --agent alice --limit 5
 ```

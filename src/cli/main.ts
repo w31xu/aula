@@ -10,14 +10,15 @@ import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
 
 async function agentCommand({ command, values, args }: Args) {
-  const { home, backend, workspace, instructions } = values;
+  const { home, backend, role, workspace, instructions } = values;
   const [name] = args;
   if (args.length !== 1 || !name) {
     throw new UsageError(command);
   }
-  if (command === 'create' && backend && workspace !== '') {
+  if (command === 'create' && role && backend && workspace !== '') {
     return call<AgentDetails>(home, '/agents', 'POST', {
       name,
+      role,
       backend,
       workspace: workspace === undefined ? undefined : resolve(workspace),
       instructions,

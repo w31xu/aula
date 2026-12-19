@@ -9,7 +9,7 @@ function checkExample() {
   try {
     const example = readFileSync('config.example.toml', 'utf8');
     const file = join(home, 'config.toml');
-    writeFileSync(file, example.replaceAll('"/path/to/workspace"', JSON.stringify(home)));
+    writeFileSync(file, example);
     const { values, sources } = loadConfig(home);
     assert.deepEqual(Object.keys(values.backends).sort(), ['agy', 'codex', 'pi']);
     for (const [path, source] of Object.entries(sources)) {

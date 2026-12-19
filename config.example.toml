@@ -1,5 +1,5 @@
 # Copy to ~/.aula/config.toml. Keep at least one backend.
-# Replace model names and absolute workspace paths before running Aula.
+# Replace model names before running Aula.
 
 [runtime]
 # Maximum number of turns running across all agents.
@@ -9,12 +9,9 @@ handler_timeout_ms = 1_800_000
 
 [backends.codex]
 model = "your-codex-model"
-workspace = "/path/to/workspace"
 
 [backends.pi]
 model = "your-pi-model"
-workspace = "/path/to/workspace"
 
 [backends.agy]
 model = "your-agy-model"
-workspace = "/path/to/workspace"

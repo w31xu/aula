@@ -23,7 +23,7 @@ const HELP = new Map([
   ['list', '--all\n\nList current agents.'],
   [
     'create',
-    'NAME --backend BACKEND [--workspace PATH] [--instructions TEXT]\n\nSelect codex, pi or agy. Omitted settings use server defaults.',
+    'NAME --role bot|worker --backend BACKEND [--workspace PATH] [--instructions TEXT]\n\nSelect codex, pi or agy. Bots get private workspaces. Workers require --workspace and accept --instructions.',
   ],
   ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
   ['start', 'NAME\n\nResume an agent.'],
@@ -42,7 +42,7 @@ const OPTIONS = new Map([
   ['doctor held', ['all', 'agent']],
   ['doctor resolve', ['revision']],
   ['doctor configs', ['check']],
-  ['create', ['backend', 'workspace', 'instructions']],
+  ['create', ['role', 'backend', 'workspace', 'instructions']],
 ]);
 
 export class UsageError extends Error {
@@ -78,6 +78,7 @@ export function parse() {
       detach: { type: 'boolean' },
       all: { type: 'boolean' },
       check: { type: 'boolean' },
+      role: { type: 'string' },
       backend: { type: 'string' },
       workspace: { type: 'string' },
       instructions: { type: 'string' },

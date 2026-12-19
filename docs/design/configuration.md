@@ -14,6 +14,7 @@ selection from backend settings to agent creation.
 ```text
 ~/.aula/
 ├── config.toml
+├── bots/
 ├── aula.sock
 └── db/
     └── aula.db
@@ -32,7 +33,7 @@ locate the socket even if the configuration file has become invalid.
 
 Copy [config.example.toml](../../config.example.toml) to
 `~/.aula/config.toml`. Keep the backends you use and replace the example
-models and absolute workspace paths. Run `aula doctor configs --check`
+model names. Run `aula doctor configs --check`
 before starting the server.
 
 Use TOML tables for scope and lowercase snake_case for keys. Put units
@@ -44,7 +45,6 @@ values. Source paths use the original TOML names.
 | --- | --- | --- |
 | `backends` | Yes | Configure at least one of `codex`, `pi`, or `agy`. |
 | `backends.<name>.model` | Yes | Supply a nonblank model name. |
-| `backends.<name>.workspace` | Yes | Use an absolute path to an existing directory. |
 | `runtime.concurrency` | No | Limit concurrent actor turns to a positive safe integer. Defaults to 1. |
 | `runtime.handler_timeout_ms` | No | Request cancellation after 1–2,147,483,647 ms. Defaults to 1,800,000 ms (30 minutes). |
 
@@ -92,15 +92,9 @@ Only diagnostics need `sources`. If reading or validation fails, stop
 startup. Errors identify the file, the affected field when applicable,
 and the rule that failed. They omit supplied values.
 
-At agent creation, pass the snapshot's values and the creation options to
-`resolveAgentConfig(values, options)`. The caller resolves a relative
-`--workspace` against the client's working directory first. The module
-requires a configured backend name, uses its model, and checks that the
-selected workspace still exists. The workspace defaults to the backend's
-directory. Instructions must be a string without null characters because
-Pi receives them as a command-line argument. They default to an empty string.
-
-The resulting definition contains the backend name, model, absolute
-workspace, and instructions. Persist these together so changes to defaults
-apply only to new agents after restart. If a saved workspace disappears,
-fail the turn without switching directories.
+At creation, `resolveAgentConfig` selects the configured model and validates
+the role. The server provisions a [bot workspace](collaboration.md#workspaces)
+using the actor ID. Workers require an existing directory. The CLI resolves
+relative paths before submission. Optional worker instructions default to
+empty text and cannot contain null characters. Saved definitions keep the
+selected model across restarts.

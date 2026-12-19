@@ -22,10 +22,7 @@ test('direct requests survive restart and repeated submission without another pr
   const silent = f.cli('send', 'review', 'silent', '--id', 'two');
   assert.equal(silent.status, 0, silent.stderr);
   assert.equal(silent.stdout, '');
-  assert.equal(
-    f.cli('create', 'second', '--backend', 'codex', '--instructions', 'Review changes.').status,
-    0,
-  );
+  assert.equal(f.cli('create', 'second', '--role', 'bot', '--backend', 'codex').status, 0);
   assert.equal(f.cli('send', 'second', 'hello').stdout, 'OK\n');
   const list = JSON.parse(f.cli('--json', 'show', '--agent', 'review', '--limit', '1').stdout);
   assert.equal(list.length, 1);
@@ -37,8 +34,8 @@ test('direct requests survive restart and repeated submission without another pr
   assert.equal(JSON.parse(f.cli('--json', 'show', 'one').stdout).reply, 'OK');
   assert.equal(f.cli(...args).stdout, 'OK\n');
   assert.equal(f.cli('show', 'absent').status, 1);
-  const events = readFileSync(join(f.paths.home, 'events'), 'utf8').split('\n');
-  assert.equal(events.filter((event) => event === 'turn/start').length, 3);
+  const events = readFileSync(join(f.agent.workspace, 'events'), 'utf8').split('\n');
+  assert.equal(events.filter((event) => event === 'turn/start').length, 2);
   await stop();
 });
 

@@ -27,14 +27,14 @@ from the credential-free test suite. Use the results in phase 6.
 
 ## 1. Create agents with role-specific workspaces
 
-- [ ] Require `--role` and validate the [creation options](../design/collaboration.md#workspaces).
+- [x] Require `--role` and validate the [creation options](../design/collaboration.md#workspaces).
   Remove the backend workspace setting from configuration, diagnostics,
   the example TOML, and fixtures. Resolve worker paths in the CLI.
-- [ ] Persist the role with the definition. Initialize bot files after
+- [x] Persist the role with the definition. Initialize bot files after
   obtaining the actor ID and before publication. Show role and workspace
   in agent details and role in the list. Reject external worker requests
   at the server, including detached sends and direct HTTP calls.
-- [ ] Save the bot's first successful instruction snapshot per session
+- [x] Save the bot's first successful instruction snapshot per session
   before invoking the backend. Keep worker instructions independent.
   Leave skill discovery and tool permissions unchanged.
 

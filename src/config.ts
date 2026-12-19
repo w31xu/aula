@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'smol-toml';
 
-type Backend = Readonly<{ model: string; workspace: string }>;
+type Backend = Readonly<{ model: string }>;
 type Sources = Record<string, 'file' | 'default'>;
 
 export class ConfigError extends Error {
@@ -44,11 +44,11 @@ function fields(value: unknown, path: string, keys: string[]) {
 }
 
 function parseBackend(value: unknown, path: string): Backend {
-  const { model, workspace } = fields(value, path, ['model', 'workspace']);
+  const { model } = fields(value, path, ['model']);
   if (typeof model !== 'string' || model.trim().length === 0 || model.includes('\0')) {
     return fail(`${path}.model`, 'Expected a nonblank model name');
   }
-  return Object.freeze({ model, workspace: directory(workspace, `${path}.workspace`) });
+  return Object.freeze({ model });
 }
 
 function directory(workspace: unknown, path: string) {
@@ -89,7 +89,6 @@ export function loadConfig(home?: string) {
     const key = `backends.${name}`;
     backends[name] = parseBackend(value, `${file}.${key}`);
     sources[`${key}.model`] = 'file';
-    sources[`${key}.workspace`] = 'file';
   }
   const runtime = fields(input.runtime ?? {}, `${file}.runtime`, [
     'concurrency',
@@ -120,7 +119,7 @@ export function loadConfig(home?: string) {
   return Object.freeze({ values, sources: Object.freeze(sources), paths });
 }
 
-type AgentOptions = { backend: string; workspace?: string; instructions?: string };
+type AgentOptions = { role: string; backend: string; workspace?: string; instructions?: string };
 
 export function resolveAgentConfig(
   values: ReturnType<typeof loadConfig>['values'],
@@ -137,8 +136,21 @@ export function resolveAgentConfig(
   if (typeof instructions !== 'string' || instructions.includes('\0')) {
     return fail('instructions', 'Expected text without null characters');
   }
-  const { workspace = configured.workspace } = options;
+  if (options.role === 'bot') {
+    if (options.workspace !== undefined) {
+      return fail('bot', 'The bot workspace is created automatically');
+    }
+    if (options.instructions !== undefined) {
+      return fail('bot', 'Use SOUL.md in the bot workspace');
+    }
+    return Object.freeze({ role: 'bot', backend, model: configured.model });
+  }
+  if (options.role !== 'worker') {
+    return fail('role', 'Expected bot or worker');
+  }
+  const { workspace } = options;
   return Object.freeze({
+    role: 'worker',
     backend,
     model: configured.model,
     workspace: directory(workspace, 'workspace'),

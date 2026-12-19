@@ -42,7 +42,7 @@ export async function startServer(home?: string) {
     }
   }
   try {
-    const registry = createRegistry(db, values, () => runtime);
+    const registry = createRegistry(db, { paths, values }, () => runtime);
     runtime = createRuntime({
       database: db,
       behaviors: registry.behaviors,

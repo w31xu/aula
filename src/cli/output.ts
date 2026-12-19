@@ -104,7 +104,7 @@ function held(row: HeldMessage, home?: string) {
 }
 
 function formatRows(rows: Rows, { command, values }: Args) {
-  const agents = [['NAME', 'BACKEND', 'STATUS', 'REASON']];
+  const agents = [['NAME', 'ROLE', 'BACKEND', 'STATUS', 'REASON']];
   const requests = [['REQUEST ID', 'SUBMITTED', 'STATUS']];
   const holds: string[] = [];
   for (const row of rows) {
@@ -115,6 +115,7 @@ function formatRows(rows: Rows, { command, values }: Args) {
     } else {
       agents.push([
         cell(row.name),
+        cell(row.role),
         cell(row.backend),
         cell(row.status),
         formatField('reason', row.reason),

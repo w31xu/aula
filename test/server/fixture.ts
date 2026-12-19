@@ -13,7 +13,7 @@ export function installation(t: TestContext) {
   const paths = resolvePaths(home);
   t.after(() => rmSync(home, { recursive: true, force: true }));
   function configure(model = 'test-model') {
-    writeFileSync(paths.file, stringify({ backends: { codex: { model, workspace: home } } }));
+    writeFileSync(paths.file, stringify({ backends: { codex: { model } } }));
   }
   configure();
   const args = ['src/main.ts', '--home', home];
@@ -67,15 +67,7 @@ export async function reviewer(t: TestContext) {
   chmodSync(executable, 0o700);
   symlinkSync(executable, join(f.paths.home, 'codex'));
   const stop = await f.start();
-  const result = f.cli(
-    '--json',
-    'create',
-    'review',
-    '--backend',
-    'codex',
-    '--instructions',
-    'Review changes.',
-  );
+  const result = f.cli('--json', 'create', 'review', '--role', 'bot', '--backend', 'codex');
   const agent = JSON.parse(result.stdout);
   return { ...f, agent, stop };
 }

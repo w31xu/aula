@@ -76,7 +76,12 @@ function lifecycle(registry: Registry, runtime: Runtime) {
 export function routes(registry: Registry, runtime: Runtime) {
   const { admit, manage, drain } = management(registry);
   const { inspect, change } = lifecycle(registry, runtime);
-  const request = requests(runtime, admit);
+  const request = requests(runtime, (id) => {
+    admit(id);
+    if (registry.agents.get(id).role === 'worker') {
+      throw new HttpError(403, 'Workers only accept requests from their linked bot');
+    }
+  });
   const diagnose = holds(runtime, registry.agents, manage);
   function route(input: HttpRequest) {
     const resource = input.url.pathname.split('/')[1];
@@ -98,9 +103,9 @@ export function routes(registry: Registry, runtime: Runtime) {
       return inspect(registry.create(runtime, body));
     }
     if (method === 'GET' && path === '/agents') {
-      return registry.agents.list().map(({ id, name, backend }): AgentSummary => {
+      return registry.agents.list().map(({ id, name, role, backend }): AgentSummary => {
         const { status, reason } = runtime.inspect(id);
-        return { id, name, backend, status, reason };
+        return { id, name, role, backend, status, reason };
       });
     }
     const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset))?$/u.exec(path);

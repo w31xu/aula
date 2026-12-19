@@ -13,8 +13,21 @@ function initialize(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS bindings (
     agent_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL UNIQUE,
-    reference TEXT CHECK (length(reference)>0)
+    instructions TEXT,reference TEXT CHECK (length(reference)>0)
   ) STRICT`);
+}
+
+function instructions(db: DatabaseSync, id: string, load: () => string) {
+  const row = db.prepare('SELECT instructions FROM bindings WHERE agent_id=?').get(id);
+  if (!row) {
+    throw new Error('Missing session binding');
+  }
+  if (typeof row.instructions === 'string') {
+    return row.instructions;
+  }
+  const value = load();
+  db.prepare('UPDATE bindings SET instructions=? WHERE agent_id=?').run(value, id);
+  return value;
 }
 
 export function createBindings(db: DatabaseSync) {
@@ -44,10 +57,9 @@ export function createBindings(db: DatabaseSync) {
     }
     // The fresh local ID is durable before the provider opens a conversation.
     const sessionId = randomUUID();
-    db.prepare('UPDATE bindings SET session_id=?, reference=NULL WHERE agent_id=?').run(
-      sessionId,
-      agentId,
-    );
+    db.prepare(
+      'UPDATE bindings SET session_id=?, instructions=NULL,reference=NULL WHERE agent_id=?',
+    ).run(sessionId, agentId);
     if (read(agentId).sessionId !== sessionId) {
       throw new Error('Unconfirmed session replacement');
     }
@@ -61,6 +73,7 @@ export function createBindings(db: DatabaseSync) {
       ).run(agentId, randomUUID());
     },
     read,
+    instructions: (id: string, load: () => string) => instructions(db, id, load),
     bind({ agentId, sessionId }: Binding, reference: string) {
       const result = db
         .prepare(

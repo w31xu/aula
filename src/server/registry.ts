@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { createRuntime } from '../actor/runtime.ts';
 import type { BehaviorFactory } from '../actor/types.ts';
@@ -9,8 +10,9 @@ import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
 import { type loadConfig, resolveAgentConfig } from '../config.ts';
 import { HttpError, type Input, text } from './http.ts';
+import { initializeBot, readSoul } from './workspace.ts';
 
-type Settings = ReturnType<typeof loadConfig>['values'];
+type Settings = Pick<ReturnType<typeof loadConfig>, 'paths' | 'values'>;
 type Definition = ReturnType<typeof resolveAgentConfig>;
 type Runtime = ReturnType<typeof createRuntime>;
 const KEY = 'agent-v1';
@@ -27,7 +29,7 @@ export function sessionDetails(backend: string, sessionId: string, reference: st
     : { sessionId };
 }
 
-function records(db: DatabaseSync) {
+function records(db: DatabaseSync, home: string) {
   db.exec(`CREATE TABLE IF NOT EXISTS agents (
     creation_id TEXT PRIMARY KEY, name TEXT NOT NULL, definition TEXT NOT NULL,
     actor_id TEXT UNIQUE, stage TEXT NOT NULL CHECK(stage IN ('creating','active','removing','retired'))
@@ -40,7 +42,9 @@ function records(db: DatabaseSync) {
     if (!row) {
       throw new HttpError(404, 'Unknown agent');
     }
-    return { id, name: String(row.name), ...(JSON.parse(String(row.definition)) as Definition) };
+    const definition = JSON.parse(String(row.definition)) as Definition;
+    const workspace = definition.role === 'bot' ? join(home, 'bots', id) : definition.workspace;
+    return { id, name: String(row.name), ...definition, workspace };
   }
   function reserve(name: string, definition: Definition) {
     const key = randomUUID();
@@ -55,6 +59,10 @@ function records(db: DatabaseSync) {
   return {
     get,
     reserve,
+    role(key: string) {
+      const row = db.prepare('SELECT definition FROM agents WHERE creation_id=?').get(key);
+      return (JSON.parse(String(row?.definition)) as Definition).role;
+    },
     publish: (key: string, id: string) =>
       db.prepare("UPDATE agents SET actor_id=?, stage='active' WHERE creation_id=?").run(id, key),
     list: () =>
@@ -69,20 +77,20 @@ function records(db: DatabaseSync) {
   };
 }
 
-export function createRegistry(
-  db: DatabaseSync,
-  values: Settings,
+function agentFactory(
+  agents: ReturnType<typeof records>,
+  bindings: ReturnType<typeof createBindings>,
   getRuntime: () => Runtime | undefined,
-) {
-  const agents = records(db);
-  const bindings = createBindings(db);
-  const factory: BehaviorFactory = (self) => {
+): BehaviorFactory {
+  return (self) => {
     const guard = getRuntime()?.guardStorage;
     if (!guard) {
       throw new Error('Runtime not initialized');
     }
     const get = guard(agents.get, (id) => [id]);
-    const { backend, model, workspace, instructions } = get(self.id);
+    const agent = get(self.id);
+    const { backend, model, workspace } = agent;
+    const instructions = agent.role === 'worker' ? agent.instructions : '';
     const adapter = ADAPTERS.get(backend);
     if (!adapter) {
       throw new Error('Unknown backend');
@@ -94,13 +102,33 @@ export function createRegistry(
           // Report a binding failure before asynchronous provider cleanup can yield.
           const source = (): [string, string] => [self.id, input.message.id];
           const store = { read: guard(bindings.read, source), bind: guard(bindings.bind, source) };
-          return adapter({ model, workspace, bindings: store }).run(input);
+          const prompt =
+            agent.role === 'bot'
+              ? guard(bindings.instructions, source)(self.id, () => readSoul(workspace))
+              : instructions;
+          return adapter({ model, workspace, bindings: store }).run({
+            ...input,
+            instructions: prompt,
+          });
         },
       },
     })(self);
   };
+}
+
+export function createRegistry(
+  db: DatabaseSync,
+  { values, paths }: Settings,
+  getRuntime: () => Runtime | undefined,
+) {
+  const agents = records(db, paths.home);
+  const bindings = createBindings(db);
+  const factory = agentFactory(agents, bindings, getRuntime);
   function publish(runtime: Runtime, key: string) {
     const { id } = runtime.spawn(key, KEY);
+    if (agents.role(key) === 'bot') {
+      initializeBot(paths.home, id);
+    }
     bindings.provision(id);
     agents.publish(key, id);
     return id;
@@ -125,6 +153,7 @@ export function createRegistry(
   function create(runtime: Runtime, body: Input) {
     const { name, backend, workspace, instructions } = body;
     const options = {
+      role: text(body.role),
       backend: text(backend),
       ...(workspace === undefined ? {} : { workspace: text(workspace) }),
     };

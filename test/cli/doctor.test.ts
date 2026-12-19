@@ -14,7 +14,7 @@ test('checks configuration offline without creating a socket or database', (t) =
   const home = mkdtempSync(join(tmpdir(), 'aula-doctor-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const file = join(home, 'config.toml');
-  const backends = { pi: { workspace: home, model: 'test-model' } };
+  const backends = { pi: { model: 'test-model' } };
   writeFileSync(file, stringify({ backends }));
   const result = run('doctor', 'configs', '--home', home, '--json');
   assert.equal(result.status, 0, result.stderr);
@@ -96,14 +96,14 @@ test('--check reads the default installation and reports explicit defaults', (t)
   t.after(() => rmSync(user, { recursive: true, force: true }));
   const home = join(user, '.aula');
   mkdirSync(home);
-  const backends = { agy: { model: 'example', workspace: user } };
+  const backends = { agy: { model: 'example' } };
   writeFileSync(join(home, 'config.toml'), stringify({ backends, runtime: { concurrency: 1 } }));
   const result = checkDefault(user);
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.paths.home, home);
   assert.equal(report.sources['runtime.concurrency'], 'file');
-  assert.equal(report.sources['backends.agy.workspace'], 'file');
+  assert.equal(report.sources['backends.agy.model'], 'file');
   assert.deepEqual(readdirSync(home), ['config.toml']);
 });
 
