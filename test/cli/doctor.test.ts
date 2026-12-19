@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'smol-toml';
@@ -57,7 +57,7 @@ test('rejects unexpected doctor arguments without echoing them', () => {
   assert.equal(result.stdout, '');
 });
 
-for (const ARGS of [[], ['doctor'], ['doctor', 'configs']]) {
+for (const ARGS of [[], ['doctor'], ['doctor', 'configs'], ['doctor', 'backends']]) {
   const COMMAND = ['aula', ...ARGS].join(' ');
   test(`${COMMAND} shows the same help by default and with either help flag`, () => {
     const result = run(...ARGS);
@@ -193,4 +193,31 @@ test('--check rejects missing and malformed files in the default installation', 
   assert.equal(malformed.stdout, '');
   assert.match(malformed.stderr, /Invalid TOML/);
   assert.doesNotMatch(malformed.stderr, /private text/);
+});
+
+test('doctor checks executable access without running the provider', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'aula-doctor-'));
+  t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), stringify({ backends: { codex: { model: 'test' } } }));
+  const env = { ...process.env };
+  env.PATH = root;
+  const check = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      ['src/cli/main.ts', 'doctor', 'backends', '--home', home, '--check', ...args],
+      {
+        env,
+        encoding: 'utf8',
+      },
+    );
+  const command = join(root, 'codex');
+  writeFileSync(command, '#!/bin/sh\nexit 1\n', { mode: 0o600 });
+  const missing = check('--json');
+  assert.equal(missing.status, 1);
+  assert.deepEqual(JSON.parse(missing.stdout), { codex: false });
+  chmodSync(command, 0o700);
+  assert.match(check().stdout, /codex +available/);
+  assert.deepEqual(readdirSync(home), ['config.toml']);
 });

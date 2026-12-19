@@ -38,8 +38,7 @@ locate the socket even if the configuration file has become invalid.
 
 Copy [config.example.toml](../../config.example.toml) to
 `~/.aula/config.toml`. Keep the backends you use and replace the example
-model names. Run `aula doctor configs --check`
-before starting the server.
+model names. Both [offline checks](#offline-check) work before startup.
 
 Use TOML tables for scope and lowercase snake_case for keys. Put units
 after the quantity and any `min` or `max` suffix last. Unknown tables and
@@ -102,19 +101,20 @@ startup configuration or the operator's home selection.
 
 ```sh
 aula doctor configs --check
-aula doctor configs --home /path/to/installation
+aula doctor backends --check
 ```
 
-The first command checks the default installation. The second checks the
-specified directory. With no arguments, `aula doctor configs` prints help.
+Both commands show help without arguments. Use `--home PATH` to check
+another installation. Neither opens the socket or database or runs a provider.
 
-The check reads the file on disk and prints the settings a new server would
-load. A running server may still use an earlier snapshot. Use `aula inspect NAME` to check
-the permissions and delegation access the server applies to that agent.
-The check opens neither the socket nor the database and never starts a backend.
+`doctor backends` looks for each configured executable on the caller's PATH.
+It exits with code 1 if any is missing. With `--json` it reports a boolean
+per backend. It cannot verify credentials, models or the server's PATH.
 
-The default output shows values and sources in a table. Use `--json` for
-the fields below.
+`doctor configs` shows the values and sources a new server would load.
+A running server may still use an earlier snapshot. Use `aula inspect NAME`
+to check an agent's current permissions and delegation access.
+Use `--json` for the fields below.
 
 | JSON field | Contents |
 | --- | --- |

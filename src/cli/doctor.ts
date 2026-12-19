@@ -1,3 +1,6 @@
+import { accessSync, constants, statSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { loadConfig } from '../config.ts';
 import type { HeldMessage, Resolution } from '../protocol.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { DECISIONS, refreshHolds } from './guidance.ts';
@@ -46,5 +49,35 @@ async function resolveHeld(
         ? cause.message
         : 'Decision outcome unknown. Do not repeat the decision.';
     throw new ClientError(`${message}\n${refreshHolds(home)}`, { cause });
+  }
+}
+
+function isAvailable(name: string) {
+  return (
+    process.env.PATH?.split(delimiter).some((directory) => {
+      const path = join(directory, name);
+      try {
+        accessSync(path, constants.X_OK);
+        return statSync(path).isFile();
+      } catch {
+        return false;
+      }
+    }) ?? false
+  );
+}
+
+export function checkBackends({ args, command, values }: Args) {
+  if (args.length > 0) {
+    throw new UsageError(command);
+  }
+  const { backends } = loadConfig(values.home).values;
+  const checks = Object.keys(backends).map((name) => [name, isAvailable(name)] as const);
+  const text = checks.map(([name, ok]) => `${name}  ${ok ? 'available' : 'missing'}`).join('\n');
+  process.stdout.write(`${values.json ? JSON.stringify(Object.fromEntries(checks)) : text}\n`);
+  if (checks.some(([, ok]) => !ok)) {
+    process.stderr.write(
+      'Install missing backend commands and check PATH before starting the server.\n',
+    );
+    process.exitCode = 1;
   }
 }

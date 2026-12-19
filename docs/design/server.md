@@ -26,8 +26,8 @@ aula send alice "Summarize our conversation"
 Startup requires a private home directory and rejects an empty path.
 To select another installation, use `npm start -- --home PATH` and pass the
 same `--home PATH` to the CLI. Clients resolve the socket path without
-loading settings or starting a server. Help and the
-[configuration check](configuration.md#offline-check) work offline.
+loading settings or starting a server. Help, `aula --version` (`-V`) and the
+[configuration and backend checks](configuration.md#offline-check) work offline.
 
 If the client cannot connect, identify the installation and suggest
 checking `--home` and the server. Preserve recovery guidance for operations

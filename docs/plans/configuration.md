@@ -28,7 +28,8 @@ and provider execution outside this module.
 
 ## 3. Offline diagnostics
 
-- [x] Expose `aula doctor configs --check` and `--home PATH` through the CLI.
+- [x] Check effective settings with `doctor configs` and executable access
+  with `doctor backends`. Support the default home and `--home PATH`.
 - [x] Support help at each level and separate usage errors from invalid files.
 
 Check the JSON report, output streams, and exit codes with an isolated home.

@@ -4,7 +4,7 @@ import { ConfigError, loadConfig } from '../config.ts';
 import type { AgentDetails, RemovedAgent } from '../protocol.ts';
 import { version } from '../version.ts';
 import { ClientError, call, directory, identify, RequestRejectedError } from './client.ts';
-import { doctor } from './doctor.ts';
+import { checkBackends, doctor } from './doctor.ts';
 import { inspectCommand, resetGuidance } from './guidance.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
 import { formatResult } from './output.ts';
@@ -135,6 +135,9 @@ async function main() {
   }
   if (callingTurn(input.values.home) && input.command !== 'send' && input.command !== 'list') {
     throw new ClientError('Only list and send are available during a turn');
+  }
+  if (input.command === 'doctor backends') {
+    return checkBackends(input);
   }
   if (input.command === 'send') {
     await send(input);

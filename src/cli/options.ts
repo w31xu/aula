@@ -33,7 +33,14 @@ const COMMANDS: ReadonlyMap<string, Command> = new Map([
       help: 'COMMAND\n\nCommands: create, link, unlink, list, inspect, stop, start, reset, remove, send, show, doctor',
     },
   ],
-  ['doctor', { help: 'COMMAND\n\nCommands: configs, held, resolve' }],
+  [
+    'doctor backends',
+    {
+      help: '--check | --home PATH\n\nCheck configured backend commands on PATH without running them.',
+      options: ['check'],
+    },
+  ],
+  ['doctor', { help: 'COMMAND\n\nCommands: configs, backends, held, resolve' }],
   [
     'doctor configs',
     {
@@ -179,7 +186,7 @@ export function parse() {
   }
   const hasArgs =
     positionals.length + options.length > 0 ||
-    (command === 'doctor configs' && values.home !== undefined);
+    (['doctor configs', 'doctor backends'].includes(command) && values.home !== undefined);
   return { command, values, args: positionals, showHelp: values.help || !hasArgs };
 }
 export type Args = ReturnType<typeof parse>;
