@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'smol-toml';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { call } from '../../src/cli/client.ts';
 import { reviewer } from './fixture.ts';
 
@@ -67,21 +67,22 @@ test('abrupt exit holds interrupted turns and resumes only eligible inputs', asy
   await stop();
 });
 
-test('shutdown drains a live turn without claiming the next input', async (t) => {
+test('repeated interrupts drain a live turn without claiming the next input', async (t) => {
   const f = await reviewer(t);
   const { home, socket } = f.paths;
   for (const content of ['paused', 'hello']) {
     await call(home, '/requests', 'POST', { requestId: content, content, agentId: f.agent.id });
   }
   assert.equal(JSON.parse(f.cli('--json', 'show', 'paused').stdout).status, 'running');
+  const workspace = f.agent.workspace;
+  await vi.waitFor(() => assert.ok(events(workspace).includes('paused')), { timeout: 3000 });
   const disconnected = assert.rejects(call(home, '/requests/paused?wait'));
   await delay(20);
-  const exiting = f.stop();
+  f.stop.interruptGroup();
   await disconnected;
-  for (let i = 0; i < 100 && existsSync(socket); i++) {
-    await delay(10);
-  }
-  writeFileSync(join(f.agent.workspace, 'release'), '');
+  await vi.waitFor(() => assert.equal(existsSync(socket), false));
+  const exiting = f.stop('SIGINT');
+  writeFileSync(join(workspace, 'release'), '');
   assert.deepEqual(await exiting, [0, null]);
   const db = new DatabaseSync(f.paths.database);
   const rows = db.prepare('SELECT status FROM deliveries ORDER BY sequence').all();

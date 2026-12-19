@@ -147,6 +147,10 @@ assistant response as a single JSON object matching `RunResult`. Ignore
 history, progress, and tool output. Empty text fragments contribute nothing.
 Reject empty responses, blank replies, and malformed results.
 
+Keep the provider in its own process group so a terminal interrupt can
+[drain the server](server.md#startup-and-shutdown) without interrupting the
+active turn. The adapter still owns the child and waits for it to exit.
+
 If the signal is already aborted, skip execution and throw. Otherwise,
 forward cancellation to the active turn. A successful result can race
 with cancellation, so follow the terminal outcome. Throw on cancellation

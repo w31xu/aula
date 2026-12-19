@@ -29,12 +29,15 @@ export async function startServer(home?: string) {
     db.close();
   }
   function stop() {
-    closing ??= shutdown();
+    closing ??= shutdown().catch(() => {
+      process.exitCode = 1;
+      logFailure({ operation: 'shutdown', reason: 'shutdown_failure' });
+    });
     return closing;
   }
   function fail() {
     process.exitCode = 1;
-    stop().catch(() => logFailure({ operation: 'shutdown', reason: 'shutdown_failure' }));
+    return stop();
   }
   function onError(error: unknown) {
     if (isStorageError(error)) {

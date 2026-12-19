@@ -19,6 +19,7 @@ export function installation(t: TestContext) {
   const args = ['src/main.ts', '--home', home];
   async function start() {
     const child = spawn(process.execPath, args, {
+      detached: true,
       env: {
         ...process.env,
         // biome-ignore lint/style/useNamingConvention: POSIX executable search path.
@@ -41,7 +42,13 @@ export function installation(t: TestContext) {
       child.kill(signal);
       return await exit;
     };
-    return Object.assign(stop, { exit, logs: () => stderr });
+    function interruptGroup() {
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) {
+        throw new Error('Server is not running');
+      }
+      process.kill(-child.pid, 'SIGINT');
+    }
+    return Object.assign(stop, { exit, interruptGroup, logs: () => stderr });
   }
   function cli(...command: string[]) {
     return spawnSync(process.execPath, ['src/cli/main.ts', ...command, '--home', home], {

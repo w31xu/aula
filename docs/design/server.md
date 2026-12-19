@@ -329,21 +329,24 @@ stops. Retain the retired definition and actor ID for historical requests.
 ### Startup and shutdown
 
 1. Load the [configuration snapshot](configuration.md#startup-and-agent-creation)
-   once and acquire exclusive database ownership. Remove a stale socket
-   only after confirming it has no listener. Preserve other files.
+   once. Check the socket path and home permissions before opening the
+   database. Acquire [exclusive ownership](actor-runtime.md#storage-and-recovery).
 2. Open the runtime with dispatch deferred. Register a versioned factory
    that loads the definition by actor ID and calls `createAgentBehavior`.
 3. Finish interrupted creations and retirements, verify published bindings,
    and preserve stopped and failed actors. Pending work must stay idle
    even if recovery yields to the event loop.
-4. Once recovery succeeds and the socket is listening, enable dispatch
-   and admit clients. On startup failure, release acquired resources
-   without running a handler. Standalone runtimes dispatch by default.
+4. Remove a stale socket only after confirming it has no listener.
+   Preserve other files. Start listening, then enable dispatch.
 
-On SIGINT or SIGTERM, stop admission and dispatch immediately. Drain live
-turns and management operations before closing the runtime. Leave pending
-work on disk. Release the socket before closing the connection so a new
-owner cannot lose its socket.
+On startup failure, release acquired resources without running a handler.
+Standalone runtimes dispatch by default.
+
+SIGINT and SIGTERM stop admission and dispatch. Repeated signals share
+the same shutdown. Release the socket, drain live turns and management
+operations, then close the runtime and database. Pending work stays on disk.
+On shutdown failure, log `shutdown_failure` once and exit with code 1.
+
 A missing behavior factory rejects start and reset with HTTP 409 before
 changing the actor or session. Unexpected request errors return a generic
 HTTP 500 without stopping unrelated agents.

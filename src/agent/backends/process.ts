@@ -90,6 +90,8 @@ function connect(
   turn: RunInput['turn'],
 ) {
   const child = spawn(options.executable ?? command, args, {
+    // A terminal interrupt should drain the server without killing the active turn.
+    detached: true,
     cwd: options.workspace,
     // biome-ignore lint/style/noRestrictedGlobals: Child processes inherit PATH and provider settings alongside turn identity.
     ...(turn ? { env: { ...process.env, ...turnEnvironment(turn) } } : {}),

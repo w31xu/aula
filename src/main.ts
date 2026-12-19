@@ -14,8 +14,8 @@ async function main() {
     throw new ConfigError('--home requires a nonempty path');
   }
   const stop = await startServer(values.home);
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   process.stdout.write('Aula listening\n');
 }
 

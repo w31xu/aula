@@ -118,7 +118,8 @@ decision and confirm the CLI never repeats it.
   stopped and failed agents. Resume eligible pending work and hold
   interrupted inputs. Read committed replies without rerunning the backend.
 - [x] Exercise SIGINT, SIGTERM, abrupt exit, and a fatal storage error.
-  Confirm logs omit message bodies and raw provider errors.
+  Interrupt a draining turn again and verify it finishes without claiming
+  the next input. Confirm logs omit message bodies and raw provider errors.
 
 Use one temporary home for the full sequence. Create an agent, send two
 turns across a restart, retrieve the first reply by ID, reset, send a third
