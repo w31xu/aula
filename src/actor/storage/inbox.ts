@@ -51,7 +51,7 @@ function reserve(
   if (outstanding(db, input.receiver.id) >= limit) {
     throw new ConflictError('No result capacity');
   }
-  return input.id;
+  return input.outcome ? String(input.localInputId) : input.id;
 }
 
 export function createInbox(db: DatabaseSync, options: Options) {

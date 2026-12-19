@@ -2,14 +2,19 @@ import type { BehaviorFactory } from '../actor/types.ts';
 import { validateResult } from './result.ts';
 import type { AgentBackend } from './types.ts';
 
-type AgentOptions = Readonly<{ instructions: string; backend: AgentBackend }>;
+type AgentOptions = Readonly<{ canDefer?: boolean; instructions: string; backend: AgentBackend }>;
 
-export function createAgentBehavior({ instructions, backend }: AgentOptions): BehaviorFactory {
+export function createAgentBehavior({
+  instructions,
+  backend,
+  canDefer = false,
+}: AgentOptions): BehaviorFactory {
   return (self) =>
     async (message, { signal }) => {
       const result = validateResult(
-        await backend.run({ agentId: self.id, instructions, message, signal }),
+        await backend.run({ agentId: self.id, instructions, message, signal, canDefer }),
+        canDefer,
       );
-      return result.type === 'reply' ? result : undefined;
+      return result.type === 'silent' ? undefined : result;
     };
 }

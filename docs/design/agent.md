@@ -5,7 +5,7 @@ is its identity. The [actor runtime](actor-runtime.md) owns the mailbox,
 schedules turns, and recovers deliveries. The agent behavior passes each
 message to the backend and validates the result.
 
-See [Agent collaboration](collaboration.md) for the proposed bot and worker
+See [Agent collaboration](collaboration.md) for the bot and worker
 roles, workspace rules, and session instructions.
 
 ## Registering an agent
@@ -60,12 +60,18 @@ type RunInput = Readonly<{
 
 type RunResult =
   | Readonly<{ type: 'reply'; content: string }>
-  | Readonly<{ type: 'silent' }>;
+  | Readonly<{ type: 'silent' }>
+  | Readonly<{ type: 'defer' }>;
 
 interface AgentBackend {
   run(input: RunInput): Promise<RunResult>;
 }
 ```
+
+A bot may return `defer` while another result for this input is outstanding.
+A result turn receives the original input, result kind and content, sender,
+and request reference. The runtime routes its answer to the original caller.
+A worker cannot defer.
 
 The behavior returns a validated `reply` to the runtime. Only an explicit
 `silent` allows the agent to acknowledge without output. A backend can

@@ -48,9 +48,10 @@ export function createBindings(db: DatabaseSync) {
 
   async function replaceSession(runtime: Runtime, agentId: string) {
     await runtime.stop(agentId);
-    const { status, head } = runtime.inspect(agentId);
+    const { status, head, outstanding } = runtime.inspect(agentId);
     if (
       status !== 'stopped' ||
+      outstanding ||
       (head !== undefined && (head.status !== 'pending' || head.attempt !== 0))
     ) {
       throw new ConflictError('Cannot replace session with unresolved work');

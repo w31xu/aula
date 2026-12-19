@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import type { AgentBackend, RunInput } from '../types.ts';
 import {
   type Connection,
-  FORMAT,
+  format,
   fragment,
+  messageText,
   type Options,
   type Packet,
   record,
@@ -40,7 +41,7 @@ function args(options: PiOptions, binding: Binding, input: RunInput) {
     '--model',
     options.model,
     '--append-system-prompt',
-    `${input.instructions}\n${FORMAT}`,
+    `${input.instructions}\n${format(input)}`,
   ];
 }
 
@@ -79,7 +80,7 @@ function answer(packet: Packet, current: Packet | undefined) {
 
 async function prompt(child: Connection, { message, signal }: RunInput) {
   signal.throwIfAborted();
-  child.send({ type: 'prompt', message: message.content, id: 'input' });
+  child.send({ type: 'prompt', message: messageText(message), id: 'input' });
   function cancel() {
     child.send({ type: 'abort', id: 'abort' });
   }

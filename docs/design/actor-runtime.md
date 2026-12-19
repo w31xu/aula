@@ -39,7 +39,7 @@ type ActorContext = Readonly<{
   spawn: (operationKey: string, behaviorKey: string) => ActorRef;
 }>;
 
-type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | Reply | void>;
+type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | Reply | { type: 'defer' } | void>;
 type BehaviorFactory = (self: ActorRef) => Behavior;
 ```
 
@@ -135,6 +135,10 @@ A turn owns its input through the completion writes. No other turn or
 operator decision can intervene. Invalid output, including a reply that
 exceeds the message size limit, counts as handler failure.
 
+- A `defer` leaves the local input open outside the queue. It requires
+  another outstanding result for that input. A result turn consumes its
+  own result even when it defers the input again. Otherwise completing or
+  discarding a result closes both deliveries atomically.
 - A void return acknowledges the input without output.
 - A reply to external input commits the reply text and acknowledgment
   in one update to the delivery. It creates no message or mailbox work.

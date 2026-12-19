@@ -10,8 +10,26 @@ export type Options = {
   model: string;
   executable?: string;
 };
-export const FORMAT =
+const FORMAT =
   'Return exactly one JSON object, without Markdown. Use {"type":"reply","content":"your answer"} or {"type":"silent"} if no reply is needed.';
+
+export function format(input: RunInput) {
+  return input.canDefer === true
+    ? `${FORMAT} Use {"type":"defer"} only when waiting for another result for this input.`
+    : FORMAT;
+}
+export function messageText(message: RunInput['message']) {
+  if (!message.outcome) {
+    return message.content;
+  }
+  return JSON.stringify({
+    input: message.originalContent,
+    inReplyTo: message.inReplyTo,
+    from: message.sender?.id,
+    result: message.outcome,
+    content: message.content,
+  });
+}
 
 export type Packet = Record<string, unknown>;
 export function record(value: unknown): Packet {
@@ -98,7 +116,7 @@ export async function runProcess(
   signal.addEventListener('abort', abort, { once: true });
   try {
     const output = await execute(child);
-    return validateResult(parse(output));
+    return validateResult(parse(output), request.input.canDefer);
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timer);

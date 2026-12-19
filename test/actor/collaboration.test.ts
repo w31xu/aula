@@ -100,3 +100,158 @@ for (const DECISION of ['complete', 'discard'] as const) {
     db.close();
   });
 }
+
+test('defer frees the ordinary slot, keeps FIFO and retries only the held result', async (t) => {
+  const seen: string[] = [];
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  const { r, start } = setup(t, {
+    bot: () => async (m, ctx) => {
+      seen.push(m.content);
+      if (m.outcome) {
+        assert.throws(() => ctx.request('more', { receiver: worker, content: 'more' }), /capacity/);
+        if (seen.length === 3) {
+          return { type: 'defer' };
+        }
+        return { type: 'reply', content: `${m.originalContent} answered` };
+      }
+      if (m.content === 'first') {
+        ctx.request('ask', { receiver: worker, content: 'work' });
+        return { type: 'defer' };
+      }
+      return;
+    },
+    worker: () => async () => {
+      calls++;
+      await gate.promise;
+      return { type: 'reply', content: 'result' };
+    },
+  });
+  const bot = r.spawn('b', 'bot');
+  const worker = r.spawn('w', 'worker');
+  r.send('one', { receiver: bot, content: 'first' });
+  await until(() => calls === 1);
+  gate.resolve();
+  assert.equal(r.request('one')?.status, 'deferred');
+  assert.equal(r.inspect(bot.id).occupancy, 0);
+  r.send('two', { receiver: bot, content: 'second' });
+  await until(() => r.listUnresolved().length === 1);
+  assert.deepEqual(seen, ['first', 'second', 'result']);
+  await r.shutdown();
+  const next = start();
+  t.after(() => next.shutdown());
+  const [held] = next.listUnresolved();
+  assert.ok(held);
+  assert.equal(next.inspect(bot.id).outstanding, 1);
+  next.resolve(held.message.id, held.revision, 'retry');
+  await until(() => next.request('one')?.status === 'completed');
+  assert.equal(next.request('one')?.reply, 'first answered');
+  assert.equal(next.request('two')?.reply, null);
+  assert.equal(next.inspect(bot.id).outstanding, 0);
+  assert.equal(calls, 1);
+});
+
+test('reverse results and follow-up requests keep the original local input', async (t) => {
+  const { r } = setup(
+    t,
+    {
+      bot: () => async (m, ctx) => {
+        if (!m.outcome) {
+          ctx.request('ask', { receiver: m.content === 'A' ? slow : fast, content: m.content });
+        } else if (m.content === 'B') {
+          ctx.request('again', { receiver: fast, content: 'next' });
+        } else {
+          return { type: 'reply', content: `${m.originalContent} ${m.content}` };
+        }
+        return { type: 'defer' };
+      },
+      worker: () => async (m) => {
+        if (m.content === 'A') {
+          throw new Error('hold');
+        }
+        return { type: 'reply', content: m.content };
+      },
+    },
+    3,
+  );
+  const bot = r.spawn('b', 'bot');
+  const slow = r.spawn('s', 'worker');
+  const fast = r.spawn('f', 'worker');
+  r.send('a', { receiver: bot, content: 'A' });
+  r.send('b', { receiver: bot, content: 'B' });
+  await until(() => r.request('b')?.status === 'completed');
+  assert.equal(r.request('b')?.reply, 'B next');
+  const [held] = r.listUnresolved();
+  assert.ok(held);
+  r.resolve(held.message.id, held.revision, 'discard');
+  await until(() => r.request('a')?.status === 'completed');
+  assert.equal(r.request('a')?.reply, 'A discarded');
+  assert.equal(r.inspect(bot.id).outstanding, 0);
+});
+
+test('discarding a held result closes the input and releases later arrivals while stopped', async (t) => {
+  const { r } = setup(
+    t,
+    {
+      bot: () => async (m, ctx) => {
+        if (m.outcome) {
+          throw new Error('hold result');
+        }
+        ctx.request('1', { receiver: fast, content: 'first' });
+        ctx.request('2', { receiver: slow, content: 'second' });
+        return { type: 'defer' };
+      },
+      fast: () => async () => {},
+      slow: () => async () => {
+        throw new Error('hold work');
+      },
+    },
+    2,
+  );
+  const bot = r.spawn('b', 'bot');
+  const fast = r.spawn('f', 'fast');
+  const slow = r.spawn('s', 'slow');
+  r.send('a', { receiver: bot, content: 'start' });
+  await until(() => r.listUnresolved().length === 2);
+  await r.stop(bot.id);
+  const result = r.listUnresolved().find((h) => h.message.outcome === 'silent');
+  assert.ok(result);
+  r.resolve(result.message.id, result.revision, 'discard');
+  assert.equal(r.request('a')?.status, 'discarded');
+  assert.equal(r.inspect(bot.id).outstanding, 1);
+  const [work] = r.listUnresolved();
+  assert.ok(work);
+  r.resolve(work.message.id, work.revision, 'complete');
+  assert.equal(r.inspect(bot.id).outstanding, 0);
+  assert.equal(r.inspect(bot.id).pending, 0);
+});
+
+test('one result can defer for a queued sibling, excluding the result being consumed', async (t) => {
+  const events: string[] = [];
+  const { r } = setup(
+    t,
+    {
+      bot: () => async (m, ctx) => {
+        if (m.outcome) {
+          events.push(m.content);
+          if (events.length === 2) {
+            return { type: 'reply', content: events.join(' ') };
+          }
+        } else {
+          ctx.request('a', { receiver: worker, content: 'first' });
+          ctx.request('b', { receiver: other, content: 'second' });
+        }
+        return { type: 'defer' };
+      },
+      worker: () => async (m) => ({ type: 'reply', content: m.content }),
+    },
+    2,
+  );
+  const bot = r.spawn('b', 'bot');
+  const worker = r.spawn('w', 'worker');
+  const other = r.spawn('o', 'worker');
+  r.send('a', { receiver: bot, content: 'start' });
+  await until(() => r.request('a')?.status === 'completed');
+  assert.equal(r.request('a')?.reply, 'first second');
+  assert.equal(r.inspect(bot.id).outstanding, 0);
+});

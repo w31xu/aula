@@ -1,7 +1,15 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { SessionInUseError } from '../../failure.ts';
 import type { AgentBackend, RunInput } from '../types.ts';
-import { FORMAT, type Options, type Packet, record, runProcess, text } from './process.ts';
+import {
+  format,
+  messageText,
+  type Options,
+  type Packet,
+  record,
+  runProcess,
+  text,
+} from './process.ts';
 import { createRpc } from './rpc.ts';
 
 type CodexOptions = Options & { sandbox?: 'read-only' | 'workspace-write' };
@@ -40,7 +48,7 @@ async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
     model: options.model,
     sandbox: options.sandbox ?? 'read-only',
     approvalPolicy: 'never',
-    developerInstructions: `${input.instructions}\n${FORMAT}`,
+    developerInstructions: `${input.instructions}\n${format(input)}`,
   };
   const response =
     binding.reference === null
@@ -91,7 +99,7 @@ async function execute(rpc: Rpc, options: CodexOptions, input: RunInput) {
   input.signal.throwIfAborted();
   const response = await rpc.call(
     'turn/start',
-    { threadId, input: [{ type: 'text', text: input.message.content }] },
+    { threadId, input: [{ type: 'text', text: messageText(input.message) }] },
     (event) => early.push(event),
   );
   const turnId = text(record(response.turn).id);

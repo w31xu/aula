@@ -12,22 +12,47 @@ export function consumeLate(db: DatabaseSync, input: string) {
  (SELECT id FROM messages WHERE local_input=? AND outcome IS NOT NULL)`).run(input);
 }
 
+// biome-ignore lint/nursery/useConsistentBooleanName: A predicate name would hide the delivery update.
+export function tryDefer(db: DatabaseSync, id: string, localInputId: string) {
+  const other = db
+    .prepare(
+      `SELECT 1 FROM outstanding WHERE local_input=? AND (result_id IS NULL OR result_id<>?) LIMIT 1`,
+    )
+    .get(localInputId, id);
+  if (!other) {
+    return false;
+  }
+  const status = id === localInputId ? 'deferred' : 'completed';
+  const updated = db
+    .prepare(
+      "UPDATE deliveries SET status=?, revision=revision+1 WHERE message_id=? AND status='processing'",
+    )
+    .run(status, id);
+  if (updated.changes !== 1) {
+    throw new Error('Expected a processing delivery');
+  }
+  return true;
+}
+
 export function finish(
   db: DatabaseSync,
   id: string,
   status: 'completed' | 'discarded',
   reply: string | null,
-) {
+): string | undefined {
   const row = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
   const updated = db
     .prepare(`UPDATE deliveries SET status=?, reply=?,revision=revision+1,
- rejection_reason=NULL,prepared_output=NULL WHERE message_id=? AND status IN ('processing','prepared')`)
+ rejection_reason=NULL,prepared_output=NULL WHERE message_id=? AND status IN ('processing','prepared','deferred')`)
     .run(status, reply, id);
   if (!row || updated.changes !== 1) {
     throw new Error('Expected an active delivery');
   }
   consumeLate(db, id);
-  if (row.local_input === null || row.outcome !== null) {
+  if (row.outcome !== null) {
+    return finish(db, String(row.local_input), status, reply);
+  }
+  if (row.local_input === null) {
     return;
   }
   const receiver = String(row.sender_id);

@@ -1,10 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../types.ts';
 import { transact } from './database.ts';
-import { finish } from './results.ts';
+import { finish, tryDefer } from './results.ts';
 
 export function readMessage(db: DatabaseSync, id: string) {
-  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
+  const row = db
+    .prepare(
+      'SELECT m.*,p.content AS original FROM messages m LEFT JOIN messages p ON p.id=m.local_input AND m.outcome IS NOT NULL WHERE m.id = ?',
+    )
+    .get(id);
   if (!row) {
     throw new Error('Missing message for delivery');
   }
@@ -15,6 +19,7 @@ export function readMessage(db: DatabaseSync, id: string) {
     content: String(row.content),
     createdAt: Number(row.created_at),
     ...(row.local_input === null ? {} : { localInputId: String(row.local_input) }),
+    ...(row.original === null ? {} : { originalContent: String(row.original) }),
     ...(row.outcome === null ? {} : { outcome: row.outcome as NonNullable<Message['outcome']> }),
     ...(row.causation_id === null ? {} : { causationId: String(row.causation_id) }),
     ...(row.in_reply_to === null ? {} : { inReplyTo: String(row.in_reply_to) }),
@@ -64,6 +69,11 @@ export function createDeliveries(db: DatabaseSync) {
           .prepare(`UPDATE deliveries SET rejection_reason=?, revision=revision+1
         WHERE message_id=? AND status='processing'`)
           .run(reason, message.id),
+      );
+    },
+    defer(message: Message) {
+      return transact(db, () =>
+        tryDefer(db, message.id, message.outcome ? String(message.localInputId) : message.id),
       );
     },
     acknowledge(id: string, reply: string | null) {

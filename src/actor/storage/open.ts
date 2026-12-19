@@ -109,6 +109,18 @@ function completion(
   };
 }
 
+function whenOpen(
+  isDraining: () => boolean,
+  resolve: ReturnType<typeof createRecovery>['resolve'],
+) {
+  return (request: Parameters<typeof resolve>[0]) => {
+    if (isDraining()) {
+      throw new Error('Runtime is closed');
+    }
+    return resolve(request);
+  };
+}
+
 export function openStorage(
   options: StorageOptions,
   keys: ReadonlySet<string>,
@@ -121,17 +133,18 @@ export function openStorage(
   try {
     const mailboxCapacity = options.mailboxCapacity ?? 100;
     const maxContentBytes = options.maxContentBytes ?? 65536;
+    const limits = { mailboxCapacity, maxContentBytes };
     const inbox = createInbox(db, {
       behaviorKeys: keys,
       onSend: hooks.wake,
       isDraining,
-      mailboxCapacity,
-      maxContentBytes,
+      ...limits,
     });
     const actors = createActors(db, keys, isDraining);
     const deliveries = createDeliveries(db);
     const deliver = createFinalDelivery(db, mailboxCapacity);
     const recovery = createRecovery(db, mailboxCapacity, hooks);
+    const resolve = whenOpen(isDraining, recovery.resolve);
     return {
       maxContentBytes,
       all: guard(recovery.all),
@@ -139,15 +152,7 @@ export function openStorage(
       recent: guard(inbox.recent, actor),
       detail: guard(recovery.detail, actor),
       listUnresolved: guard(recovery.listUnresolved),
-      resolve: guard(
-        (request: Parameters<typeof recovery.resolve>[0]) => {
-          if (isDraining()) {
-            throw new Error('Runtime is closed');
-          }
-          return recovery.resolve(request);
-        },
-        ({ id }) => [undefined, id],
-      ),
+      resolve: guard(resolve, ({ id }) => [undefined, id]),
       actors: {
         start: guard(actors.start, actor),
         stop: guard(actors.stop, actor),
@@ -161,6 +166,7 @@ export function openStorage(
       deliveries: {
         pending: guard(deliveries.pending, actor),
         hold: guard(deliveries.hold, turn),
+        defer: guard(deliveries.defer, turn),
         isReady: guard(deliveries.isReady, actor),
         claim: guard((message: Message) => !isDraining() && deliveries.claim(message.id), turn),
       },

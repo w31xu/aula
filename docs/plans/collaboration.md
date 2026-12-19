@@ -86,17 +86,17 @@ and no double release. A held or retried result retains its slot.
 
 ## 4. Continue a request across turns
 
-- [ ] Enable `defer` in the runtime and agent result parser. Advertise
+- [x] Enable `defer` in the runtime and agent result parser. Advertise
   it only to bots. Hold a worker's `defer` as invalid output. Verify a
   deferred input survives restart outside the queue and releases its
   ordinary slot.
-- [ ] Record the local input behind each collaboration request. Resolve
+- [x] Record the local input behind each collaboration request. Resolve
   `inReplyTo` through that request. Provide the bot with the result and
   the input it is answering. Keep follow-up sends on the same input.
-- [ ] Commit result consumption, the decision on the local input, and
+- [x] Commit result consumption, the decision on the local input, and
   any answer together. Apply the same rules to manual resolution. Settle
   queued and late results for closed inputs without running the bot.
-- [ ] Reject reset or removal with deferred inputs or outstanding results.
+- [x] Reject reset or removal with deferred inputs or outstanding results.
   Prevent unlinking while the worker owes that bot an answer.
 
 Use controlled actors and backend fixtures until phase 6.

@@ -141,3 +141,11 @@ for (const RESULT of [
     assert.equal(runtime.listUnresolved()[0]?.status, 'processing');
   });
 }
+
+test('a worker returning defer is held for an invalid result', async (t) => {
+  const { runtime, reviewer } = setup(t, async () => ({ type: 'defer' }));
+  runtime.send('one', { receiver: reviewer, content: 'check' });
+  await tick();
+  await tick();
+  assert.equal(runtime.inspect(reviewer.id).reason, 'handler_failure');
+});

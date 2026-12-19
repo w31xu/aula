@@ -16,6 +16,7 @@ export type Message = Readonly<
     createdAt: number;
     causationId?: string;
     localInputId?: string;
+    originalContent?: string;
     outcome?: 'reply' | 'silent' | 'discarded';
   }
 >;
@@ -29,6 +30,6 @@ export type ActorContext = Readonly<{
 }>;
 
 // biome-ignore lint/suspicious/noConfusingVoidType: Async handlers with no return infer Promise<void>.
-type BehaviorResult = Outgoing | Reply | void;
+type BehaviorResult = Outgoing | Reply | Readonly<{ type: 'defer' }> | void;
 export type Behavior = (message: Message, context: ActorContext) => Promise<BehaviorResult>;
 export type BehaviorFactory = (self: ActorRef) => Behavior;

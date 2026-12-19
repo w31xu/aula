@@ -1,7 +1,8 @@
 import type { AgentBackend, RunInput } from '../types.ts';
 import {
-  FORMAT,
+  format,
   fragment,
+  messageText,
   type Options,
   type Packet,
   record,
@@ -50,7 +51,7 @@ function chunk(packet: Packet, sessionId: string) {
 async function prompt(rpc: Rpc, sessionId: string, input: RunInput) {
   const { signal } = input;
   signal.throwIfAborted();
-  const content = `${input.instructions}\n${FORMAT}\n\n${input.message.content}`;
+  const content = `${input.instructions}\n${format(input)}\n\n${messageText(input.message)}`;
   function cancel() {
     rpc.notify('session/cancel', { sessionId });
   }

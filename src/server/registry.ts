@@ -103,6 +103,7 @@ function agentFactory(
       throw new Error('Unknown backend');
     }
     return createAgentBehavior({
+      canDefer: agent.role === 'bot',
       instructions,
       backend: {
         run(input) {

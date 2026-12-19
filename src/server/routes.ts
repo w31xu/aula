@@ -29,6 +29,26 @@ function management(registry: Registry) {
   return { admit, manage, drain: () => Promise.allSettled(active.values()) };
 }
 
+async function reset(registry: Registry, runtime: Runtime, id: string, session: string) {
+  if (runtime.inspect(id).outstanding) {
+    throw new HttpError(409, 'Outstanding collaboration results');
+  }
+  if (registry.bindings.read(id).sessionId !== session) {
+    throw new HttpError(409, 'Session changed');
+  }
+  if (!Object.hasOwn(registry.behaviors, runtime.inspect(id).behaviorKey)) {
+    throw new HttpError(409, 'Missing behavior factory');
+  }
+  await registry.bindings.replaceSession(runtime, id);
+}
+
+function requireEmpty(runtime: Runtime, id: string) {
+  const { occupancy, outstanding } = runtime.inspect(id);
+  if (occupancy + outstanding > 0) {
+    throw new HttpError(409, 'Mailbox must be empty');
+  }
+}
+
 function lifecycle(registry: Registry, runtime: Runtime) {
   const { agents, bindings } = registry;
   function inspect(id: string): AgentDetails {
@@ -47,27 +67,19 @@ function lifecycle(registry: Registry, runtime: Runtime) {
       ...sessionDetails(agent.backend, sessionId, reference),
     };
   }
-  async function reset(id: string, session: string) {
-    if (bindings.read(id).sessionId !== session) {
-      throw new HttpError(409, 'Session changed');
-    }
-    if (!Object.hasOwn(registry.behaviors, runtime.inspect(id).behaviorKey)) {
-      throw new HttpError(409, 'Missing behavior factory');
-    }
-    await bindings.replaceSession(runtime, id);
-  }
   async function change(id: string, action: string, body: HttpRequest['body']) {
     switch (action) {
       case 'link':
         registry.links.change(agents.get(id), text(body.botId));
         break;
       case 'unlink':
+        if (runtime.inspect(id).occupancy) {
+          throw new HttpError(409, 'Worker has open requests');
+        }
         registry.links.change(agents.get(id), null);
         break;
       case 'remove':
-        if (runtime.inspect(id).occupancy) {
-          throw new HttpError(409, 'Mailbox must be empty');
-        }
+        requireEmpty(runtime, id);
         await registry.retire(runtime, id);
         return { id } satisfies RemovedAgent;
       case 'start':
@@ -79,7 +91,7 @@ function lifecycle(registry: Registry, runtime: Runtime) {
         await runtime.stop(id);
         break;
       case 'reset':
-        await reset(id, text(body.expectedSessionId));
+        await reset(registry, runtime, id, text(body.expectedSessionId));
         break;
       default:
         throw new HttpError(404, 'Unknown route');

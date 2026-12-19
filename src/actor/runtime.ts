@@ -62,6 +62,12 @@ function createContext(
   };
 }
 
+function replyTo(message: Message, content: string) {
+  return message.sender === null || message.localInputId !== undefined
+    ? content
+    : { receiver: message.sender.id, content, inReplyTo: message.id };
+}
+
 function translate(
   result: Awaited<ReturnType<Behavior>>,
   message: Message,
@@ -71,15 +77,16 @@ function translate(
     return { success: true } as const;
   }
   if ('type' in result) {
-    const { type, content } = result;
+    if (result.type === 'defer' && Object.keys(result).length === 1) {
+      return { success: true, deferred: true } as const;
+    }
+    const { type } = result;
     if (type !== 'reply' || 'receiver' in result) {
       throw new Error('Invalid reply');
     }
+    const { content } = result;
     validateContent(content, maxContentBytes);
-    const output =
-      message.sender === null || message.localInputId !== undefined
-        ? content
-        : { receiver: message.sender.id, content, inReplyTo: message.id };
+    const output = replyTo(message, content);
     return { success: true, output } as const;
   }
   if (message.localInputId !== undefined) {
@@ -112,32 +119,43 @@ function createRunner(
   timeout?: number,
 ) {
   const { inbox, deliveries } = storage;
+  function acquire(message: Message, behaviorKey: string) {
+    const actorId = message.receiver.id;
+    try {
+      return supervisor.acquire(message.receiver, behaviorKey);
+    } catch {
+      storage.actors.fail(actorId);
+      logFailure({ operation: 'factory', reason: 'factory_failure' }, actorId, message.id);
+      return;
+    }
+  }
+  function settle(message: Message, result: Awaited<ReturnType<typeof invoke>>) {
+    const actorId = message.receiver.id;
+    if (result.success && result.deferred !== true) {
+      storage.complete(message, result.output);
+      return;
+    }
+    if (result.success && deliveries.defer(message) === true) {
+      return;
+    }
+    const reason = result.success === true ? 'handler_failure' : result.reason;
+    supervisor.discard(actorId);
+    deliveries.hold(message, reason);
+    logFailure({ operation: 'handler', reason }, actorId, message.id);
+  }
   async function run(actorId: string) {
     const head = deliveries.pending(actorId);
     if (head === undefined) {
       return;
     }
     const { message, behaviorKey } = head;
-    let behavior: Behavior;
-    try {
-      behavior = supervisor.acquire(message.receiver, behaviorKey);
-    } catch {
-      storage.actors.fail(actorId);
-      logFailure({ operation: 'factory', reason: 'factory_failure' }, actorId, message.id);
-      return;
-    }
-    if (!deliveries.claim(message)) {
+    const behavior = acquire(message, behaviorKey);
+    if (!behavior || !deliveries.claim(message)) {
       return;
     }
     const turn = createContext(message, inbox, timeout);
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
-    if (!result.success) {
-      supervisor.discard(actorId);
-      deliveries.hold(message, result.reason);
-      logFailure({ operation: 'handler', reason: result.reason }, actorId, message.id);
-      return;
-    }
-    storage.complete(message, result.output);
+    settle(message, result);
   }
 
   return run;
