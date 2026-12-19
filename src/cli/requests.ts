@@ -4,6 +4,7 @@ import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { blockedGuidance, checkRequest } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
+import { displayName } from './output.ts';
 import { callingTurn } from './turn.ts';
 
 async function follow(home: string | undefined, path: string) {
@@ -14,7 +15,7 @@ async function follow(home: string | undefined, path: string) {
       return result;
     }
     cursor = result.cursor;
-    const names = result.runningAgents?.map((name) => JSON.stringify(name).slice(1, -1));
+    const names = result.runningAgents?.map(displayName);
     process.stderr.write(names ? `Running: ${names.join(', ')}\n` : 'Pending\n');
   }
 }

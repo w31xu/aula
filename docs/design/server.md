@@ -72,14 +72,21 @@ requires a workspace. Invalid combinations exit with code 2.
 
 Bare `list` shows help. Choose exactly one selector. The CLI filters one
 `GET /agents` snapshot by role or linked bot name. An unknown name or
-a worker supplied to `--bot` is an error. An empty match returns a table
-header or `[]` with `--json`.
+a worker supplied to `--bot` is an error. An empty list prints
+`No matching agents.` or `[]` with `--json`.
 
-Sort by name. Show name, role, linked bot, backend, status, reason and
-description. JSON includes the permanent ID. Use null for missing links
-and descriptions, displayed as `-`. Never list workspace paths, session
-details or instructions. All callers get identical output for the same
-snapshot and options.
+Sort by name. Always show name, role, backend and status. Include the bot
+column when workers are present. Include reason and description only
+when populated by at least one row. Use `-` for missing cells. JSON keeps
+all fields, including the permanent ID and nulls for missing values.
+Never list workspace paths, session details or instructions. All callers
+get identical output for the same snapshot and options.
+
+Lead agent details with name, role, status and links. Omit empty optional
+text. Show ordinary inputs and outstanding results against their separate
+limits. Keep agent and session IDs last for reset and handoff checks.
+The agent ID is the underlying actor ID. Quote names that could be confused
+with placeholders or list separators in text output. JSON keeps the original names.
 
 Read lifecycle state from the runtime. Serialize management and recovery
 decisions per agent and reject new submissions during a change. Require
@@ -165,6 +172,11 @@ Use `show REQUEST_ID` to retrieve the request, status, and any committed
 reply, even after removal. An unknown ID returns HTTP 404. After a
 disconnect, check this ID before retrying. Never retry by resolving a
 name again. A retry requires the original target ID, request ID, and content.
+
+In text output, lead with the request ID and status. Show the input and
+reply as readable text, distinguish silent completion and keep recovery
+guidance for blocked requests. Leave the internal message, receiver and
+delivery fields in JSON. Empty request lists print `No requests.`
 
 For a running request, `show REQUEST_ID` also prints `Running Agents`.
 The JSON field `runningAgents` contains a sorted array of distinct agent

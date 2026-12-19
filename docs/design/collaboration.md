@@ -55,7 +55,9 @@ relinking if the next collaboration needs a fresh session.
 
 Use names in the CLI and permanent actor IDs in stored links. Reusing a
 name never restores a link. In `inspect NAME`, show the role, description,
-absolute workspace, and either `Workers` or `Bot`. Display `-` when unlinked.
+absolute workspace, and either `Workers` or `Bot`. Show `none` when a bot has
+no workers and `unlinked` when a worker has no bot. JSON keeps the empty
+array or null.
 
 ## Finding collaborators
 

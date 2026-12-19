@@ -118,7 +118,12 @@ test('list selects agents and current links without disclosing private settings'
   });
   assert.partialDeepStrictEqual(bots[1], { bot: null, description: 'Coordinate reviews' });
   assert.doesNotMatch(JSON.stringify(workers), /instructions|workspace|session|Private/i);
+  const directory = f.cli('list', '--all').stdout;
+  assert.match(directory, /NAME +ROLE +BOT +BACKEND +STATUS +DESCRIPTION/u);
+  assert.match(directory, /reviewer +worker +"bob smith" +codex +stopped +Review code/u);
+  assert.doesNotMatch(directory, /Private|REASON/);
   assert.match(f.cli('inspect', 'reviewer').stdout, /Description\s+Review code/);
+  assert.match(f.cli('inspect', 'free').stdout, /Bot +unlinked/u);
   assert.match(f.cli('list', '--bot', 'unknown').stderr, /Unknown bot/);
   assert.match(f.cli('list', '--bot', 'free').stderr, /Expected a bot/);
   assert.equal(f.cli('unlink', 'reviewer').status, 0);

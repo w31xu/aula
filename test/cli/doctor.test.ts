@@ -85,6 +85,13 @@ test('command options stay scoped even when requesting help', () => {
   }
 });
 
+test('send help distinguishes operator requests from bot operations', () => {
+  const help = run('send', '--help').stdout;
+  assert.match(help, /request ID used by show/u);
+  assert.match(help, /operation key scoped to the current input/u);
+  assert.match(help, /inReplyTo/u);
+});
+
 test('create help lists supported backends without reading the installation', () => {
   const result = run('create', '--home=/missing', '--help');
   assert.equal(result.status, 0, result.stderr);

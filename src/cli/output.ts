@@ -15,6 +15,11 @@ type Rows = ListedAgent[] | RecentRequest[] | HeldMessage[];
 type Result =
   Rows | AgentDetails | RequestResult | Resolution | RemovedAgent | ReturnType<typeof loadConfig>;
 
+export function displayName(name: string) {
+  const quoted = JSON.stringify(name);
+  return /^(?:none|unlinked|-)$|[,\s"\\]/u.test(name) ? quoted : quoted.slice(1, -1);
+}
+
 function cell(value: unknown): string {
   if (value === undefined || value === null || value === '') {
     return '-';
@@ -23,7 +28,7 @@ function cell(value: unknown): string {
     return JSON.stringify(value).slice(1, -1);
   }
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-    return value.map(cell).join(', ') || '-';
+    return value.map(displayName).join(', ') || '-';
   }
   return JSON.stringify(value);
 }
@@ -50,6 +55,9 @@ function label(key: string) {
 }
 
 function formatField(key: string, value: unknown) {
+  if (typeof value === 'string' && (key === 'name' || key === 'bot' || key === 'agent')) {
+    return displayName(value);
+  }
   if (key === 'createdAt') {
     return new Date(Number(value)).toISOString();
   }
@@ -103,8 +111,28 @@ function held(row: HeldMessage, home?: string) {
   return `${text}\n${hint}`;
 }
 
+function agentTable(agents: ListedAgent[]) {
+  if (agents.length === 0) {
+    return 'No matching agents.';
+  }
+  const columns: (keyof ListedAgent)[] = ['name', 'role'];
+  if (agents.some((agent) => agent.role === 'worker')) {
+    columns.push('bot');
+  }
+  columns.push('backend', 'status');
+  for (const key of ['reason', 'description'] as const) {
+    if (agents.some((agent) => agent[key] !== null)) {
+      columns.push(key);
+    }
+  }
+  return table([
+    columns.map((key) => key.toUpperCase()),
+    ...agents.map((agent) => columns.map((key) => formatField(key, agent[key]))),
+  ]);
+}
+
 function formatRows(rows: Rows, { command, values }: Args) {
-  const agents = [['NAME', 'ROLE', 'BOT', 'BACKEND', 'STATUS', 'REASON', 'DESCRIPTION']];
+  const agents: ListedAgent[] = [];
   const requests = [['REQUEST ID', 'SUBMITTED', 'STATUS']];
   const holds: string[] = [];
   for (const row of rows) {
@@ -113,21 +141,84 @@ function formatRows(rows: Rows, { command, values }: Args) {
     } else if ('requestId' in row) {
       requests.push([cell(row.requestId), new Date(row.createdAt).toISOString(), row.status]);
     } else {
-      agents.push([
-        cell(row.name),
-        cell(row.role),
-        cell(row.bot),
-        cell(row.backend),
-        cell(row.status),
-        formatField('reason', row.reason),
-        cell(row.description),
-      ]);
+      agents.push(row);
     }
   }
   if (command === 'doctor held') {
     return holds.join('\n\n') || 'No held messages.';
   }
-  return table(command === 'list' ? agents : requests);
+  if (command === 'list') {
+    return agentTable(agents);
+  }
+  return rows.length === 0 ? 'No requests.' : table(requests);
+}
+
+function summary(fields: object) {
+  return table(
+    Object.entries(fields)
+      .filter(
+        ([key, value]) => key === 'bot' || (value !== undefined && value !== null && value !== ''),
+      )
+      .map(([key, value]) => [
+        label(key).padEnd(15),
+        key === 'bot' && !value ? 'unlinked' : formatField(key, value),
+      ]),
+  );
+}
+
+function agentDetails(agent: AgentDetails) {
+  return summary({
+    name: agent.name,
+    role: agent.role,
+    status: agent.status,
+    reason: agent.reason,
+    ...(agent.role === 'worker'
+      ? { bot: agent.bot, instructions: agent.instructions }
+      : { workers: agent.workers?.length === 0 ? 'none' : agent.workers }),
+    description: agent.description,
+    backend: agent.backend,
+    model: agent.model,
+    workspace: agent.workspace,
+    ordinaryInputs: `${agent.occupancy}/${agent.limit}`,
+    outstandingResults: `${agent.outstanding}/${agent.limit}`,
+    agentId: agent.id,
+    sessionId: agent.sessionId,
+    backendSessionId: agent.backendSessionId,
+  });
+}
+
+function messageText(title: string, content: string) {
+  const lines = content
+    .split(/\r?\n/u)
+    .map((line) =>
+      line.replace(
+        /[\p{Cc}\p{Zl}\p{Zp}]/gu,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+      ),
+    );
+  if (lines.length === 1) {
+    return `${title.padEnd(15)}  ${lines[0]}`;
+  }
+  return `${title}\n  ${lines.join('\n  ')}`;
+}
+
+function requestDetails(result: RequestResult, home?: string) {
+  const fields = {
+    requestId: result.requestId,
+    status: result.status,
+    reason: result.status === 'blocked' ? result.reason : undefined,
+    runningAgents: result.status === 'running' ? result.runningAgents : undefined,
+    outcome: result.status === 'completed' && result.reply === null ? 'silent' : undefined,
+    submitted: new Date(result.message.createdAt).toISOString(),
+  };
+  const parts = [summary(fields), messageText('Input', result.message.content)];
+  if (result.reply !== null) {
+    parts.push(messageText('Reply', result.reply));
+  }
+  if (result.status === 'blocked') {
+    parts.push(`\n${blockedGuidance(home, result, 'show')}`);
+  }
+  return parts.join('\n');
 }
 
 export function formatResult(args: Args, data: Result) {
@@ -140,9 +231,11 @@ export function formatResult(args: Args, data: Result) {
   if (Array.isArray(data)) {
     return formatRows(data, args);
   }
-  if ('head' in data) {
-    const { queuedBehindHead: _, ...request } = data;
-    return `${details(request)}\n\n${blockedGuidance(args.values.home, data, 'show')}`;
+  if ('requestId' in data) {
+    return requestDetails(data, args.values.home);
+  }
+  if ('sessionId' in data) {
+    return agentDetails(data);
   }
   return details(data);
 }

@@ -10,11 +10,18 @@ import { installation, reviewer } from '../server/fixture.ts';
 test('default output is readable and --json keeps structured results', async (t) => {
   const f = await reviewer(t);
   const list = f.cli('list', '--all');
-  assert.match(list.stdout, /NAME\s+ROLE\s+BOT\s+BACKEND\s+STATUS\s+REASON\s+DESCRIPTION/);
-  assert.match(list.stdout, /review\s+bot\s+-\s+codex\s+enabled\s+-/);
+  assert.match(list.stdout, /^NAME\s+ROLE\s+BACKEND\s+STATUS\nreview\s+bot\s+codex\s+enabled\n$/u);
+  assert.equal(f.cli('list', '--workers').stdout, 'No matching agents.\n');
+  assert.equal(f.cli('show', '--agent', 'review').stdout, 'No requests.\n');
+  assert.deepEqual(JSON.parse(f.cli('list', '--workers', '--json').stdout), []);
   const rows = JSON.parse(f.cli('--json', 'list', '--all').stdout);
   assert.equal(rows[0].id, f.agent.id);
-  assert.match(f.cli('inspect', 'review').stdout, /Session ID\s+/);
+  const inspected = f.cli('inspect', 'review').stdout;
+  assert.match(inspected, /^Name +review\nRole +bot\nStatus +enabled\nWorkers +none/mu);
+  assert.match(inspected, /Ordinary Inputs +0\/100\nOutstanding Results +0\/100/u);
+  assert.doesNotMatch(inspected, /Description|Reason|Instructions/);
+  assert.ok(inspected.indexOf('Agent ID') > inspected.indexOf('Workspace'));
+  assert.ok(inspected.includes(f.agent.sessionId));
   assert.match(f.cli('doctor', 'configs').stdout, /runtime\.concurrency\s+1\s+default/);
   assert.match(f.cli('doctor', 'held', '--all').stdout, /No held messages/);
   const result = f.cli('send', 'review', 'hello', '--id', 'one', '--json');
@@ -22,8 +29,31 @@ test('default output is readable and --json keeps structured results', async (t)
   const detached = f.cli('send', 'review', 'hello', '--detach', '--json');
   assert.equal(JSON.parse(detached.stdout).status, 'accepted');
   assert.match(f.cli('show', '--agent', 'review').stdout, /REQUEST ID\s+SUBMITTED\s+STATUS/);
-  assert.match(f.cli('show', 'one').stdout, /Reply\s+OK/);
+  const shown = f.cli('show', 'one').stdout;
+  assert.match(shown, /^Request ID +one\nStatus +completed/u);
+  assert.match(shown, /Input +hello\nReply +OK/u);
+  assert.doesNotMatch(shown, /Message|Receiver|Sender|Revision/);
+  const json = JSON.parse(f.cli('show', 'one', '--json').stdout);
+  assert.equal(json.message.receiver.id, f.agent.id);
+  assert.ok(!shown.includes(json.message.id));
   await f.stop();
+});
+
+test('agent names remain distinct from missing links and list separators', async (t) => {
+  const f = installation(t);
+  const stop = await f.start();
+  const inspect = (name: string) => f.cli('inspect', name).stdout;
+  f.cli('create', 'unlinked', '--role', 'bot', '--backend', 'codex');
+  for (const name of ['none', 'one, two']) {
+    f.cli('create', name, '--role', 'worker', '--backend', 'codex', '--workspace', '.');
+    assert.match(inspect(name), /Bot +unlinked/u);
+    assert.equal(f.cli('link', name, '--to', 'unlinked').status, 0);
+  }
+  assert.match(inspect('none'), /Bot +"unlinked"/u);
+  assert.match(inspect('unlinked'), /Workers +"none", "one, two"/u);
+  assert.match(f.cli('list', '--all').stdout, /"none" +worker +"unlinked"/u);
+  assert.equal(JSON.parse(f.cli('inspect', 'none', '--json').stdout).bot, 'unlinked');
+  await stop();
 });
 
 test('send separates blocked, queued and rejected requests and points at the actual head', async (t) => {
@@ -41,6 +71,9 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.ok(f.cli('doctor', 'held', '--all').stdout.includes(command));
   const shown = f.cli('show', 'busy').stdout;
   assert.ok(shown.includes(command));
+  assert.match(shown, /Status +blocked\nReason +session_in_use/u);
+  assert.doesNotMatch(shown, /Revision|Attempt|Receiver|Blocker|Reply/);
+  assert.ok(!shown.includes(f.agent.id));
   assert.match(shown, /inspect -- review/);
   assert.doesNotMatch(shown, /inspect NAME|show -- busy/);
   const queued = f.cli('send', 'review', 'hello', '--id', 'later', '--json');
@@ -149,4 +182,21 @@ test('inspect identifies a bound Codex thread without opening it', async (t) => 
   assert.equal(details().backendSessionId, undefined);
   assert.doesNotMatch(inspect(), /thread-a|Backend Session ID/);
   await stop();
+});
+
+test('request text preserves line breaks and escapes terminal controls', async (t) => {
+  const f = await reviewer(t);
+  const input = 'First "line"\nSecond\x1b[31m';
+  const sent = f.cli('send', 'review', input, '--id', 'silent');
+  assert.equal(sent.status, 0, sent.stderr);
+  const shown = f.cli('show', 'silent');
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.ok(shown.stdout.includes('First "line"\n'));
+  assert.ok(shown.stdout.includes('Second\\u001b[31m'));
+  assert.ok(!shown.stdout.includes('\x1b'));
+  assert.match(shown.stdout, /Outcome +silent/u);
+  const saved = JSON.parse(f.cli('show', 'silent', '--json').stdout);
+  assert.equal(saved.message.content, input);
+  assert.equal(saved.reply, null);
+  await f.stop();
 });
