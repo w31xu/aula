@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import { resolvePaths } from '../config.ts';
+import { checkSocketPath, resolvePaths } from '../config.ts';
 import type { ListedAgent } from '../protocol.ts';
 import { turnHeader } from '../turn.ts';
 import { listCommand } from './guidance.ts';
@@ -27,6 +27,7 @@ export function call<T = unknown>(
   return new Promise((resolve, reject) => {
     const turn = callingTurn(home);
     const paths = resolvePaths(turn?.home ?? home);
+    checkSocketPath(paths.socket);
     const req = request(
       {
         socketPath: paths.socket,

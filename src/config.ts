@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, platform } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'smol-toml';
 
@@ -98,6 +98,12 @@ function directory(workspace: unknown, path: string) {
   return fail(path, 'Expected a directory');
 }
 
+export function checkSocketPath(path: string) {
+  if (Buffer.byteLength(path) > (platform() === 'darwin' ? 103 : 107)) {
+    throw new ConfigError('Socket path too long. Choose a shorter --home path.');
+  }
+}
+
 export function resolvePaths(homePath = join(homedir(), '.aula')) {
   const home = resolve(homePath);
   return Object.freeze({
@@ -106,6 +112,16 @@ export function resolvePaths(homePath = join(homedir(), '.aula')) {
     socket: join(home, 'aula.sock'),
     database: join(home, 'db', 'aula.db'),
   });
+}
+
+export function assertPrivateHome(home: string) {
+  const info = statSync(home);
+  if (!info.isDirectory()) {
+    throw new ConfigError('Expected a directory for --home.');
+  }
+  if ((info.mode & 0o077) !== 0) {
+    throw new ConfigError('Installation must be private. Run chmod 700 on the home directory.');
+  }
 }
 
 export function loadConfig(home?: string) {

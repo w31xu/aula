@@ -1,10 +1,10 @@
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { createRuntime } from '../actor/runtime.ts';
 import { openDatabase } from '../actor/storage/database.ts';
 import { isStorageError } from '../actor/storage/open.ts';
-import { ConfigError, loadConfig } from '../config.ts';
+import { assertPrivateHome, checkSocketPath, loadConfig } from '../config.ts';
 import { logFailure } from '../log.ts';
 import { serve } from './http.ts';
 import { createRegistry } from './registry.ts';
@@ -14,9 +14,8 @@ import { createWaiters } from './wait.ts';
 
 export async function startServer(home?: string) {
   const { paths, values } = loadConfig(home);
-  if ((statSync(paths.home).mode & 0o077) !== 0) {
-    throw new ConfigError('Installation must be private. Run chmod 700 on the home directory.');
-  }
+  checkSocketPath(paths.socket);
+  assertPrivateHome(paths.home);
   mkdirSync(dirname(paths.database), { recursive: true, mode: 0o700 });
   const db = openDatabase(paths.database);
   const server = createServer();
