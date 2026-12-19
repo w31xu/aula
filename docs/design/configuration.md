@@ -43,6 +43,7 @@ values. Source paths use the original TOML names.
 | `backends.<name>.model` | Yes | Supply a nonblank model name. |
 | `backends.<name>.workspace` | Yes | Use an absolute path to an existing directory. |
 | `runtime.concurrency` | No | Limit concurrent actor turns to a positive safe integer. Defaults to 1. |
+| `runtime.handler_timeout_ms` | No | Request cancellation after 1–2,147,483,647 ms. Defaults to 1,800,000 ms (30 minutes). |
 
 Aula reads no settings from environment variables. Executable paths,
 permissions, and provider credentials stay outside this file.

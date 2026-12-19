@@ -40,6 +40,7 @@ export async function startServer(home?: string) {
       database: db,
       behaviors: registry.behaviors,
       concurrency: values.concurrency,
+      handlerTimeoutMs: values.handlerTimeoutMs,
       deferDispatch: true,
       onStorageFailure: fail,
     });

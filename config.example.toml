@@ -4,6 +4,8 @@
 [runtime]
 # Maximum number of turns running across all agents.
 concurrency = 1
+# Request cancellation after 30 minutes, excluding time spent in the mailbox.
+handler_timeout_ms = 1_800_000
 
 [backends.codex]
 model = "your-codex-model"

@@ -137,3 +137,21 @@ test('loads TOML only and rejects duplicates without leaking source lines', (t) 
   writeFileSync(file, '[runtime]\nconcurrency = 2\nconcurrency = "private text"');
   assert.throws(() => loadConfig(home), { message: `${file}: Invalid TOML` });
 });
+
+test('turn timeout is finite and validated before startup', (t) => {
+  const { home, file, backends, write } = setup(t);
+  write({ backends });
+  assert.equal(loadConfig(home).values.handlerTimeoutMs, 1800000);
+  assert.equal(loadConfig(home).sources['runtime.handler_timeout_ms'], 'default');
+  for (const handlerTimeoutMs of [0, -1, 0.5, 2147483648, '1', false]) {
+    writeFileSync(
+      file,
+      `runtime.handler_timeout_ms = ${JSON.stringify(handlerTimeoutMs)}\n${stringify({ backends })}`,
+    );
+    assert.throws(() => loadConfig(home), /handler_timeout_ms/);
+  }
+  writeFileSync(file, `runtime.handler_timeout_ms = 2_147_483_647\n${stringify({ backends })}`);
+  const config = loadConfig(home);
+  assert.equal(config.values.handlerTimeoutMs, 2147483647);
+  assert.equal(config.sources['runtime.handler_timeout_ms'], 'file');
+});

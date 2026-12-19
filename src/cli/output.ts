@@ -51,6 +51,11 @@ function configs({ paths, values, sources }: ReturnType<typeof loadConfig>) {
   const rows = [
     ['SETTING', 'VALUE', 'SOURCE'],
     ['runtime.concurrency', String(values.concurrency), cell(sources['runtime.concurrency'])],
+    [
+      'runtime.handler_timeout_ms',
+      String(values.handlerTimeoutMs),
+      cell(sources['runtime.handler_timeout_ms']),
+    ],
   ];
   for (const [name, backend] of Object.entries(values.backends)) {
     for (const [key, value] of Object.entries(backend)) {

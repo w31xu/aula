@@ -151,6 +151,11 @@ other writer, then use `doctor held` and retry the held message. Sending a
 new request queues another input behind it. A generic `handler_failure`
 does not establish whether the provider received the prompt.
 
+The server requests cancellation after the configured `runtime.handler_timeout_ms`.
+A successful late result still commits. A failure after the deadline leaves
+the input held with `handler_timeout`. Check external effects before retrying.
+The deadline starts when the turn runs, excluding time spent in the mailbox.
+
 An earlier input can block a later request. Review external effects and
 pass the held message ID and observed revision to
 [`resolve`](actor-runtime.md#resolve-a-held-delivery). For a direct request,

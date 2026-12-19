@@ -54,12 +54,12 @@ async function codex({ id, method, params }: Record<string, unknown>) {
       process.exit(1);
     }
     reply({ turn: { id: 't' } });
-    if (prompt === 'cancel') {
+    if (['cancel', 'ignore'].includes(prompt)) {
       return;
     }
     await answerCodex();
   }
-  if (method === 'turn/interrupt') {
+  if (method === 'turn/interrupt' && prompt !== 'ignore') {
     complete(prompt === 'cancel' ? 'interrupted' : 'completed');
   }
 }

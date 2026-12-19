@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -182,3 +182,27 @@ test('shutdown stops dispatch while another agent is still being reset', async (
   assert.notEqual(session?.session_id, f.agent.sessionId);
   assert.equal(last?.status, 'pending');
 });
+
+for (const PROMPT of ['cancel', 'ignore']) {
+  test(`a timed out provider holds its input and frees the only slot (${PROMPT})`, {
+    timeout: 15000,
+  }, async (t) => {
+    const f = await reviewer(t);
+    await f.stop();
+    appendFileSync(f.paths.file, '\n[runtime]\nhandler_timeout_ms = 1200\n');
+    const stop = await f.start();
+    assert.match(f.cli('doctor', 'configs').stdout, /runtime\.handler_timeout_ms\s+1200\s+file/);
+    assert.equal(
+      f.cli('create', 'second', '--backend', 'codex', '--instructions', 'Review changes.').status,
+      0,
+    );
+    assert.equal(f.cli('send', 'review', PROMPT, '--id', 'slow', '--detach').status, 0);
+    assert.equal(f.cli('send', 'second', 'hello').stdout, 'OK\n');
+    const [head] = JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout);
+    assert.equal(head.reason, 'handler_timeout');
+    assert.equal(head.attempt, 1);
+    assert.ok(events(f.paths.home).includes('turn/interrupt'));
+    assert.equal(events(f.paths.home).filter((x) => x === 'turn/start').length, 2);
+    assert.deepEqual(await stop(), [0, null]);
+  });
+}

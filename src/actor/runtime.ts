@@ -90,7 +90,8 @@ async function invoke(
     return { success: true, output } as const;
   } catch (error) {
     turn.expire();
-    return { success: false, reason: failureReason(error) } as const;
+    const reason = turn.context.signal.aborted ? 'handler_timeout' : failureReason(error);
+    return { success: false, reason } as const;
   }
 }
 

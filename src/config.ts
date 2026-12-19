@@ -89,13 +89,32 @@ export function loadConfig(home?: string) {
     sources[`${key}.model`] = 'file';
     sources[`${key}.workspace`] = 'file';
   }
-  const runtime = fields(input.runtime ?? {}, `${file}.runtime`, ['concurrency']);
+  const runtime = fields(input.runtime ?? {}, `${file}.runtime`, [
+    'concurrency',
+    'handler_timeout_ms',
+  ]);
   const { concurrency = 1 } = runtime;
   if (typeof concurrency !== 'number' || !Number.isSafeInteger(concurrency) || concurrency < 1) {
     return fail(`${file}.runtime.concurrency`, 'Expected a positive safe integer');
   }
   sources['runtime.concurrency'] = Object.hasOwn(runtime, 'concurrency') ? 'file' : 'default';
-  const values = Object.freeze({ backends: Object.freeze(backends), concurrency });
+  const handlerTimeoutMs = runtime.handler_timeout_ms ?? 1_800_000;
+  if (
+    typeof handlerTimeoutMs !== 'number' ||
+    !Number.isInteger(handlerTimeoutMs) ||
+    handlerTimeoutMs < 1 ||
+    handlerTimeoutMs > 2_147_483_647
+  ) {
+    return fail(`${file}.runtime.handler_timeout_ms`, 'Expected an integer from 1 to 2147483647');
+  }
+  sources['runtime.handler_timeout_ms'] = Object.hasOwn(runtime, 'handler_timeout_ms')
+    ? 'file'
+    : 'default';
+  const values = Object.freeze({
+    backends: Object.freeze(backends),
+    concurrency,
+    handlerTimeoutMs,
+  });
   return Object.freeze({ values, sources: Object.freeze(sources), paths });
 }
 
