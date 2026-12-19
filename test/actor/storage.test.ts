@@ -4,13 +4,13 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
+import { type TestContext, test } from 'vitest';
 import { openDatabase } from '../../src/actor/storage/database.ts';
 import { createInbox } from '../../src/actor/storage/inbox.ts';
 
 function databasePath(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'aula-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   return join(dir, 'actors.db');
 }
 
@@ -22,7 +22,7 @@ const OPTIONS = {
 
 function connect(t: TestContext, path = databasePath(t)) {
   const db = openDatabase(path);
-  t.after(() => {
+  t.onTestFinished(() => {
     if (db.isOpen) {
       db.close();
     }
@@ -42,7 +42,7 @@ test('an idle owner excludes another process until killed', { timeout: 10000 }, 
   const owner = spawn(process.execPath, ['--input-type=module', '-e', code, path], {
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     owner.kill();
   });
   const exit = once(owner, 'exit');

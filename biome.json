@@ -1,7 +1,14 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "*.json", "!package-lock.json"]
+    "includes": [
+      "src/**/*.ts",
+      "scripts/**/*.ts",
+      "vitest.config.ts",
+      "test/**/*.ts",
+      "*.json",
+      "!package-lock.json"
+    ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
@@ -96,6 +103,10 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["vitest.config.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
     {
       "includes": [
         "src/**/*.ts",

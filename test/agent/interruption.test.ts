@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { createAgyBackend } from '../../src/agent/backends/agy.ts';
 import { createPiBackend } from '../../src/agent/backends/pi.ts';
@@ -23,7 +23,6 @@ for (const [NAME, CREATE, PROMPT, CANCEL] of [
   test(`${NAME} holds interrupted turns and accepts confirmed late results`, {
     timeout: 15000,
   }, async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
     const f = fixture(t);
     const backend = CREATE(f.options);
     let changed = Promise.withResolvers<void>();
@@ -40,7 +39,11 @@ for (const [NAME, CREATE, PROMPT, CANCEL] of [
         }
       },
     });
-    t.after(() => runtime.shutdown());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    t.onTestFinished(() => {
+      vi.useRealTimers();
+      return runtime.shutdown();
+    });
     const receiver = runtime.spawn('review', 'agent');
     f.options.bindings.provision(receiver.id);
     for (const content of ['exit', 'cancel', 'late', 'hello']) {
@@ -52,7 +55,7 @@ for (const [NAME, CREATE, PROMPT, CANCEL] of [
     ] as const) {
       if (content === 'cancel') {
         await f.waitFor(PROMPT, 2);
-        t.mock.timers.tick(1500);
+        vi.advanceTimersByTime(1500);
       }
       await changed.promise;
       changed = Promise.withResolvers<void>();
@@ -64,7 +67,7 @@ for (const [NAME, CREATE, PROMPT, CANCEL] of [
       runtime.resolve(held.message.id, held.revision, 'discard');
     }
     await f.waitFor(PROMPT, 3);
-    t.mock.timers.tick(1500);
+    vi.advanceTimersByTime(1500);
     await changed.promise;
     assert.equal(runtime.request('late')?.reply, 'OK');
     assert.equal(runtime.request('hello')?.reply, 'OK');

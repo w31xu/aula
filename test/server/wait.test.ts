@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { requests } from '../../src/server/requests.ts';
 import { createWaiters } from '../../src/server/wait.ts';
@@ -72,7 +72,7 @@ for (const MODE of ['held', 'failed', 'stopped']) {
         },
       },
     });
-    t.after(() => runtime.shutdown());
+    t.onTestFinished(() => runtime.shutdown());
     const bot = runtime.spawn('bot', 'bot');
     const worker = runtime.spawn('worker', 'worker');
     runtime.send('req', { receiver: bot, content: 'input' });
@@ -124,7 +124,7 @@ test('a draining turn still owns the reply while later inputs are blocked', asyn
       },
     },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     release.resolve();
     return runtime.shutdown();
   });
@@ -185,7 +185,7 @@ test('an executing sibling takes priority over a queued request', async (t) => {
       },
     },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     release.resolve();
     return runtime.shutdown();
   });
@@ -240,7 +240,7 @@ test('stopping a coordinator blocks its result only after downstream work finish
       },
     },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     release.resolve();
     return runtime.shutdown();
   });
@@ -321,7 +321,7 @@ test('the original request tracks parallel turns before defer and during result 
       },
     },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     finishEditing.resolve();
     release.resolve();
     return runtime.shutdown();

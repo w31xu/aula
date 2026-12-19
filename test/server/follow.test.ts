@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { requests } from '../../src/server/requests.ts';
 import { createWaiters } from '../../src/server/wait.ts';
@@ -20,7 +20,7 @@ test('follow wakes on claim and rechecks the snapshot on reconnect', {
     onChange: waiters.notify,
     behaviors: { bot: () => async () => release.promise },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     release.resolve();
     return runtime.shutdown();
   });
@@ -69,7 +69,7 @@ function watch(t: TestContext, home: string, args: string[], isTerminal = false)
     ? ['--import', 'data:text/javascript,process.stdout.isTTY=process.stderr.isTTY=true']
     : [];
   const child = spawn(process.execPath, [...flags, 'src/cli/main.ts', '--home', home, ...args]);
-  t.after(() => {
+  t.onTestFinished(() => {
     child.kill();
   });
   let stdout = '';

@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { installation, reviewer } from '../server/fixture.ts';
 
 test('default output is readable and --json keeps structured results', async (t) => {
@@ -150,7 +150,7 @@ for (const PHASE of ['submission', 'polling']) {
     });
     server.listen(paths.socket);
     await once(server, 'listening');
-    t.after(() => {
+    t.onTestFinished(() => {
       server.close();
     });
     const child = spawn(

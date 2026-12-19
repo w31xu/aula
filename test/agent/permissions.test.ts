@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { createAgyBackend } from '../../src/agent/backends/agy.ts';
 import { createCodexBackend } from '../../src/agent/backends/codex.ts';
 import { createPiBackend } from '../../src/agent/backends/pi.ts';

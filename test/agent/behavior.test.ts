@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import type { Message } from '../../src/actor/types.ts';
 import { createAgentBehavior } from '../../src/agent/behavior.ts';
@@ -25,7 +25,7 @@ function setup(t: TestContext, run: AgentBackend['run']) {
       },
     },
   });
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });

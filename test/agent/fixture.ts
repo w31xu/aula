@@ -3,8 +3,8 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { TestContext } from 'vitest';
 import { createBindings } from '../../src/agent/bindings.ts';
 import type { RunInput } from '../../src/agent/types.ts';
 
@@ -16,7 +16,7 @@ export function fixture(t: TestContext) {
   const executable = join(workspace, 'provider.ts');
   copyFileSync(new URL('./provider.ts', import.meta.url), executable);
   chmodSync(executable, 0o700);
-  t.after(() => {
+  t.onTestFinished(() => {
     db.close();
     rmSync(workspace, { recursive: true, force: true });
   });

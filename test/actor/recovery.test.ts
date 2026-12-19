@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import type { BehaviorFactory } from '../../src/actor/types.ts';
 
@@ -11,7 +11,7 @@ function setup(t: TestContext, behaviors: Record<string, BehaviorFactory>, mailb
   const dir = mkdtempSync(join(tmpdir(), 'aula-recovery-'));
   const options = { database: join(dir, 'actors.db'), behaviors, mailboxCapacity };
   const runtime = createRuntime(options);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });

@@ -5,7 +5,7 @@ import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { call } from '../../src/cli/client.ts';
 import { dropResponse, installation, reviewer } from './fixture.ts';
 
@@ -109,7 +109,7 @@ test('the CLI never repeats a decision after a lost response', async (t) => {
   });
   server.listen(paths.socket);
   await once(server, 'listening');
-  t.after(() => {
+  t.onTestFinished(() => {
     server.close();
   });
   const child = spawn(

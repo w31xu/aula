@@ -4,14 +4,14 @@ import { chmodSync, copyFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TestContext } from 'node:test';
 import { stringify } from 'smol-toml';
+import type { TestContext } from 'vitest';
 import { resolvePaths } from '../../src/config.ts';
 
 export function installation(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'aula-'));
   const paths = resolvePaths(home);
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   function configure(model = 'test-model', permissions = 'restricted') {
     writeFileSync(paths.file, stringify({ backends: { codex: { model, permissions } } }));
   }
@@ -25,7 +25,7 @@ export function installation(t: TestContext) {
         PATH: `${home}:${process.env.PATH}`,
       },
     });
-    t.after(() => {
+    t.onTestFinished(() => {
       if (child.exitCode === null) {
         child.kill('SIGKILL');
       }

@@ -11,8 +11,8 @@ import {
 } from 'node:fs';
 import { request } from 'node:http';
 import { join, resolve } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { call } from '../../src/cli/client.ts';
 import type { AgentDetails, RequestResult } from '../../src/protocol.ts';
 import { installation } from './fixture.ts';

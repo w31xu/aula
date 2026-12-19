@@ -11,7 +11,7 @@ Keep the contract in `src/agent/types.ts` and the behavior factory in
 `src/agent/backends/`. Each turn owns one process. Keep provider session
 details out of the behavior and the actor runtime tables.
 
-Use `node:test` under `test/agent/`. Exercise the real runtime with temporary
+Use Vitest under `test/agent/`. Exercise the real runtime with temporary
 databases and use local child processes to simulate protocol responses.
 Keep live CLI checks separate so the default suite needs no credentials,
 network access, or model quota.

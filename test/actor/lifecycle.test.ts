@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import { type TestContext, test, vi } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { openDatabase } from '../../src/actor/storage/database.ts';
 import type { BehaviorFactory } from '../../src/actor/types.ts';
@@ -21,7 +21,7 @@ function setup(
     ...(handlerTimeoutMs === undefined ? {} : { handlerTimeoutMs }),
   };
   const runtime = createRuntime(options);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -127,7 +127,10 @@ test('start retries a failed factory but never replays a held handler input', as
 });
 
 test('a deadline requests cancellation while a late final send can still commit', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  t.onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const gate = Promise.withResolvers<void>();
   let signal: AbortSignal | undefined;
   const seen: string[] = [];
@@ -153,9 +156,9 @@ test('a deadline requests cancellation while a late final send can still commit'
   await nextTurn();
   const stopping = runtime.stop(source.id);
   try {
-    t.mock.timers.tick(49);
+    vi.advanceTimersByTime(49);
     assert.equal(signal?.aborted, false);
-    t.mock.timers.tick(1);
+    vi.advanceTimersByTime(1);
     assert.equal(signal?.aborted, true);
     assert.throws(() => runtime.start(source.id), /active/);
   } finally {
@@ -167,7 +170,10 @@ test('a deadline requests cancellation while a late final send can still commit'
 });
 
 test('throw on deadline leaves the input held and clears timers after normal returns', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  t.onTestFinished(() => {
+    vi.useRealTimers();
+  });
   let completed: AbortSignal | undefined;
   const { runtime, options } = setup(
     t,
@@ -193,7 +199,7 @@ test('throw on deadline leaves the input held and clears timers after normal ret
   await nextTurn();
   await nextTurn();
   const closing = runtime.shutdown();
-  t.mock.timers.tick(10);
+  vi.advanceTimersByTime(10);
   await closing;
   assert.equal(completed?.aborted, false);
   const db = openDatabase(options.database);

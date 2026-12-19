@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type TestContext, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { call, RequestRejectedError } from '../../src/cli/client.ts';
 import { reviewer } from './fixture.ts';
 
@@ -73,7 +73,7 @@ test('a binding write failure during a turn stops admission', { timeout: 10000 }
   assert.equal(failure.reason, 'storage_failure');
   assert.equal(failure.actorId, f.agent.id);
   const db = new DatabaseSync(f.paths.database);
-  t.after(() => db.close());
+  t.onTestFinished(() => db.close());
   const message = db.prepare('SELECT id FROM messages').get();
   assert.ok(message);
   assert.equal(failure.messageId, message.id);
@@ -107,7 +107,7 @@ test('a binding failure prevents another in-flight turn from committing', {
   writeFileSync(join(f.agent.workspace, 'release'), '');
   assert.deepEqual(await stop.exit, [1, null]);
   db.open();
-  t.after(() => db.close());
+  t.onTestFinished(() => db.close());
   const rows = db
     .prepare(
       "SELECT count(*) AS n FROM deliveries WHERE status='processing' AND rejection_reason IS NULL",

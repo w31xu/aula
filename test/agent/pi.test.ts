@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { unlinkSync, writeFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { createPiBackend } from '../../src/agent/backends/pi.ts';
 import { fixture } from './fixture.ts';
 

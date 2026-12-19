@@ -4,8 +4,8 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import type { BehaviorFactory } from '../../src/actor/types.ts';
 
@@ -14,7 +14,7 @@ function setup(t: TestContext, behaviors: Record<string, BehaviorFactory>, mailb
   const options = { database: join(dir, 'test.db'), behaviors, mailboxCapacity };
   const start = () => createRuntime(options);
   const r = start();
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await r.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -89,7 +89,7 @@ test('a reserved result survives a held requester, stop and restart', async (t) 
   await r.stop(bot.id);
   await r.shutdown();
   const next = start();
-  t.after(() => next.shutdown());
+  t.onTestFinished(() => next.shutdown());
   assert.equal(next.inspect(bot.id).outstanding, 1);
   const [head] = next.listUnresolved();
   assert.ok(head);
@@ -171,7 +171,7 @@ test('defer frees the ordinary slot, keeps FIFO and retries only the held result
   assert.deepEqual(seen, ['first', 'second', 'result']);
   await r.shutdown();
   const next = start();
-  t.after(() => next.shutdown());
+  t.onTestFinished(() => next.shutdown());
   const [held] = next.listUnresolved();
   assert.ok(held);
   assert.equal(next.inspect(bot.id).outstanding, 1);
@@ -346,7 +346,7 @@ test('nested branches keep independent replies and reservations across restart',
   await r.shutdown();
 
   const next = start();
-  t.after(() => next.shutdown());
+  t.onTestFinished(() => next.shutdown());
   assert.equal(next.inspect(intake.id).outstanding, 1);
   assert.equal(next.inspect(coordinator.id).outstanding, 1);
   const [earlier] = next.listUnresolved();
@@ -377,7 +377,7 @@ function interrupt(database: string, boundary: string) {
 test('repeated crashes after delegation preserve a single request and result', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'aula-retry-'));
   const database = join(dir, 'runtime.db');
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const original = interrupt(database, 'retry');
   assert.equal(interrupt(database, 'retry'), original);
   assert.equal(interrupt(database, 'retry'), original);
@@ -400,7 +400,7 @@ test('repeated crashes after delegation preserve a single request and result', a
       },
     },
   });
-  t.after(() => runtime.shutdown());
+  t.onTestFinished(() => runtime.shutdown());
   const [held] = runtime.listUnresolved();
   assert.ok(held);
   assert.equal(held.message.id, input);
@@ -421,7 +421,7 @@ for (const BOUNDARY of ['processing', 'deferred', 'completed']) {
   test(`recover a collaboration interrupted at ${BOUNDARY} before notification`, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'aula-interrupt-'));
     const database = join(dir, 'runtime.db');
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     interrupt(database, BOUNDARY);
     const calls: string[] = [];
     const behavior: BehaviorFactory = () => async (m) => {
@@ -429,7 +429,7 @@ for (const BOUNDARY of ['processing', 'deferred', 'completed']) {
       return { type: 'reply', content: 'answer' };
     };
     const runtime = createRuntime({ database, behaviors: { bot: behavior, worker: behavior } });
-    t.after(() => runtime.shutdown());
+    t.onTestFinished(() => runtime.shutdown());
     const input = runtime.request('input');
     assert.ok(input);
     assert.equal(input.status, BOUNDARY);

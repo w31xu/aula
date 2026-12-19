@@ -16,8 +16,9 @@
     "lint": "biome check . --error-on-warnings && node scripts/check-config.ts && node scripts/check-imports.ts",
     "typecheck": "tsc --noEmit",
     "verify": "npm run lint && npm run typecheck",
-    "test": "node --test \"test/**/*.test.ts\"",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=\"src/**/*.ts\" --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 \"test/**/*.test.ts\"",
+    "test": "vitest run",
+    "test:watch": "vitest --watch",
+    "coverage": "vitest run --coverage",
     "check": "npm run verify && npm run coverage",
     "knip": "knip",
     "prepare": "node scripts/prepare.ts"
@@ -25,8 +26,10 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "knip": "5.64.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "smol-toml": "1.9.1"

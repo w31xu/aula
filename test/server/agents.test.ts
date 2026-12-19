@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
 import { stringify } from 'smol-toml';
+import { test } from 'vitest';
 import { call } from '../../src/cli/client.ts';
 import { installation, reviewer } from './fixture.ts';
 

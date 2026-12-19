@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test, vi } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import type { BehaviorFactory } from '../../src/actor/types.ts';
 
@@ -27,16 +27,19 @@ function setup(t: TestContext) {
   };
   const runtime = createRuntime(options);
   const receiver = runtime.spawn('a', 'work');
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
   return { runtime, receiver, calls, options };
 }
 
-function intercept(t: TestContext, action: (db: DatabaseSync, commit: () => void) => void) {
+function intercept(action: (db: DatabaseSync, commit: () => void) => void) {
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+  vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
     const execute = () => exec.call(this, sql);
     if (sql === 'COMMIT') {
       action(this, execute);
@@ -52,7 +55,7 @@ function sqliteError(errcode: number) {
 
 test('lost confirmation of each commit still schedules the receiver exactly once', async (t) => {
   const { runtime, receiver, calls } = setup(t);
-  intercept(t, (_, commit) => {
+  intercept((_, commit) => {
     commit();
     throw sqliteError(10);
   });
@@ -73,7 +76,7 @@ test('transient rollbacks retry writes with the original output ID and no extra 
   const { runtime, receiver, calls } = setup(t);
   const outputs = new Set<string>();
   let commits = 0;
-  intercept(t, (db, commit) => {
+  intercept((db, commit) => {
     const row = db
       .prepare('SELECT prepared_output AS output FROM deliveries WHERE prepared_output IS NOT NULL')
       .get();
@@ -96,7 +99,7 @@ test('transient rollbacks retry writes with the original output ID and no extra 
 test('persistent storage errors stop admission after bounded attempts', async (t) => {
   const { runtime, receiver } = setup(t);
   let attempts = 0;
-  intercept(t, () => {
+  intercept(() => {
     attempts++;
     throw sqliteError(5);
   });
@@ -109,13 +112,16 @@ test('persistent storage errors stop admission after bounded attempts', async (t
 test('unreadable confirmation stops work even if readback reports a transient error', async (t) => {
   const { runtime, receiver, options, calls } = setup(t);
   let attempts = 0;
-  intercept(t, (_, commit) => {
+  intercept((_, commit) => {
     attempts++;
     commit();
     throw sqliteError(10);
   });
   const prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+  vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
     if (sql.startsWith('SELECT token')) {
       throw sqliteError(5);
     }
@@ -126,7 +132,7 @@ test('unreadable confirmation stops work even if readback reports a transient er
   assert.equal(attempts, 1);
   assert.throws(() => runtime.send('key', input), /closed/);
   await runtime.shutdown();
-  t.mock.restoreAll();
+  vi.restoreAllMocks();
   const reopened = createRuntime(options);
   const receipt = reopened.send('key', input);
   assert.equal(receipt.sequence, 1);
@@ -146,14 +152,14 @@ test('a collaboration result commits once when confirmation is lost', async (t) 
     worker: () => async () => ({ type: 'reply', content: 'answer' }),
   };
   const runtime = createRuntime({ database, behaviors });
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
   const caller = runtime.spawn('c', 'caller');
   const worker = runtime.spawn('w', 'worker');
   let lost = 0;
-  intercept(t, (connection, commit) => {
+  intercept((connection, commit) => {
     const result = connection.prepare('SELECT id FROM messages WHERE outcome IS NOT NULL').get();
     commit();
     if (result) {

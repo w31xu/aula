@@ -67,7 +67,8 @@ Review whether each dependency belongs there even when lint permits it.
 | `npm run lint` | Check formatting, imports, Biome rules, module boundaries and the TOML example. Warnings fail the check. |
 | `npm run typecheck` | Run strict TypeScript checks without emitting files. |
 | `npm run verify` | Run lint and type checking. |
-| `npm test` | Run Node.js tests matching `test/**/*.test.ts`. |
+| `npm test` | Run Vitest once for `test/**/*.test.ts`. |
+| `npm run test:watch` | Rerun affected tests on changes. |
 | `npm run coverage` | Run tests and enforce 90% line, 85% branch and 90% function coverage across `src/`, including unloaded files. |
 | `npm run check` | Run verification and coverage. |
 | `npm run knip` | Find unused files, exports and dependencies. |

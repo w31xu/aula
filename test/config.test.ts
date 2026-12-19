@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { stringify } from 'smol-toml';
+import { type TestContext, test } from 'vitest';
 import { loadConfig, resolveAgentConfig, resolvePaths } from '../src/config.ts';
 
 function setup(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'aula-config-'));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   const file = join(home, 'config.toml');
   const backends = { codex: { model: 'model-a' } };
   return {

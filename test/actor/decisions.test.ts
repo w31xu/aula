@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { createRecovery } from '../../src/actor/storage/recovery.ts';
 import { SCHEMA } from '../../src/actor/storage/schema.ts';
 
 test('complete keeps the instance while retry and discard invalidate it even on rollback', (t) => {
   const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
+  t.onTestFinished(() => db.close());
   db.exec(SCHEMA);
   db.exec(`
     INSERT INTO actors(id,behavior_key) VALUES('a','work');

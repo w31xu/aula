@@ -1,7 +1,7 @@
 # Aula
 
 - Use npm and run TypeScript directly on Node.js 26. Include `.ts` in relative imports.
-- Put application code in `src/`, tooling in `scripts/`, and Node.js tests in `test/**/*.test.ts`.
+- Put application code in `src/`, tooling in `scripts/`, and Vitest tests in `test/**/*.test.ts`.
 - Follow `biome.json` for style and complexity limits.
 - Write code, comments, and documentation in English. Use a single-line commit message in the form `type: description`.
 - Keep secrets out of logs, examples, tests, and version control.

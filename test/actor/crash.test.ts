@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { openDatabase } from '../../src/actor/storage/database.ts';
 import { crashAt, type Point } from './crash-child.ts';
 
 function interrupt(t: TestContext, point: Point) {
   const dir = mkdtempSync(join(tmpdir(), 'aula-crash-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const database = join(dir, 'actors.db');
   const calls = crashAt(database, point);
   const options = {

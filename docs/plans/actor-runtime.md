@@ -10,7 +10,7 @@ The dispatcher owns the ready queue and execution slots. Keep `supervisor.ts`
 independent. It creates behaviors on demand, invalidates instances, and
 isolates failures. Only the storage modules access SQLite.
 
-Use Node.js 26, `node:sqlite`, and `node:test`. Put tests in `test/actor/`.
+Use Node.js 26, `node:sqlite`, and Vitest. Put tests in `test/actor/`.
 Use temporary database files for persistence and recovery tests. Control
 handler progress with promises so scheduling assertions do not depend on sleeps.
 

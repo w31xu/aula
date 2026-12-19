@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { checkImports } from '../scripts/check-imports.ts';
 
 test('module boundaries apply to type imports, re-exports and literal dynamic imports', () => {

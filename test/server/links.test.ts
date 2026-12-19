@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { call } from '../../src/cli/client.ts';
 import type { ListedAgent } from '../../src/protocol.ts';
 import { installation } from './fixture.ts';

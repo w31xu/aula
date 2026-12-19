@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { installation } from './fixture.ts';
 
 for (const FAILURE of ['disconnect', 'HTTP 500']) {
@@ -33,7 +33,7 @@ for (const FAILURE of ['disconnect', 'HTTP 500']) {
     });
     server.listen(paths.socket);
     await once(server, 'listening');
-    t.after(() => {
+    t.onTestFinished(() => {
       server.close();
     });
     const child = spawn(process.execPath, [

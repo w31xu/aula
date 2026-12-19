@@ -1,4 +1,4 @@
 {
-  "entry": ["test/**/*.test.ts"],
+  "entry": ["test/**/*.test.ts", "test/actor/interrupt.ts", "test/agent/provider.ts"],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
 }

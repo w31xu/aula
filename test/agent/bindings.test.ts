@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
+import { type TestContext, test, vi } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { createBindings } from '../../src/agent/bindings.ts';
 
 function directory(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'aula-sessions-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
 
@@ -120,18 +120,17 @@ test('a lost confirmation after replacement can be reconciled before start', asy
   bindings.provision(id);
   const original = bindings.read(id);
   const prepare = DatabaseSync.prototype.prepare;
-  const fault = t.mock.method(
-    DatabaseSync.prototype,
-    'prepare',
-    function (this: DatabaseSync, sql: string) {
-      if (sql.startsWith('SELECT session_id')) {
-        throw new Error('Readback failed');
-      }
-      return prepare.call(this, sql);
-    },
-  );
+  const fault = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (
+    this: DatabaseSync,
+    sql: string,
+  ) {
+    if (sql.startsWith('SELECT session_id')) {
+      throw new Error('Readback failed');
+    }
+    return prepare.call(this, sql);
+  });
   await assert.rejects(bindings.replaceSession(runtime, id), /Readback failed/);
-  fault.mock.restore();
+  fault.mockRestore();
   assert.equal(runtime.inspect(id).status, 'stopped');
   db.close();
   db.open();

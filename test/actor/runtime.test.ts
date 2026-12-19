@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import { type TestContext, test } from 'vitest';
 import { createRuntime } from '../../src/actor/runtime.ts';
 import { openDatabase } from '../../src/actor/storage/database.ts';
 import type { ActorContext, BehaviorFactory, Message } from '../../src/actor/types.ts';
@@ -13,7 +13,7 @@ function setup(t: TestContext, behaviors: Record<string, BehaviorFactory>, concu
   const database = join(dir, 'actors.db');
   const options = { database, behaviors, concurrency };
   const runtime = createRuntime(options);
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await runtime.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -447,7 +447,7 @@ test('borrowed storage defers all turns until activation and survives shutdown',
   first.send('old', { receiver, content: 'initial' });
   await first.shutdown();
   const database = openDatabase(first.options.database);
-  t.after(() => database.close());
+  t.onTestFinished(() => database.close());
   const options = { ...first.options, database, deferDispatch: true };
   const failed = createRuntime(options);
   await nextTurn();
@@ -471,7 +471,7 @@ test('fatal completion errors notify the host without closing its connection', a
   const first = setup(t, { job: () => async () => {} });
   await first.shutdown();
   const db = openDatabase(first.options.database);
-  t.after(() => db.close());
+  t.onTestFinished(() => db.close());
   assert.throws(() => createRuntime({ ...first.options, database: db, mailboxCapacity: 0 }));
   assert.ok(db.isOpen);
   const failed = Promise.withResolvers<void>();

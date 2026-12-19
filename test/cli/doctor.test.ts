@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
 import { stringify } from 'smol-toml';
+import { test } from 'vitest';
 
 function run(...args: string[]) {
   return spawnSync(process.execPath, ['src/cli/main.ts', ...args], { encoding: 'utf8' });
@@ -12,7 +12,7 @@ function run(...args: string[]) {
 
 test('checks configuration offline without creating a socket or database', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'aula-doctor-'));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   const file = join(home, 'config.toml');
   const backends = { pi: { model: 'test-model' } };
   writeFileSync(file, stringify({ backends }));
@@ -32,7 +32,7 @@ test('checks configuration offline without creating a socket or database', (t) =
 
 test('reports invalid settings without printing supplied values', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'aula-invalid-'));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   writeFileSync(join(home, 'config.toml'), 'runtime.concurrency = "private text"');
   const result = run('doctor', 'configs', '--home', home);
   assert.equal(result.status, 1);
@@ -140,7 +140,7 @@ function checkDefault(user: string) {
 
 test('--check reads the default installation and reports explicit defaults', (t) => {
   const user = mkdtempSync(join(tmpdir(), 'aula-user-'));
-  t.after(() => rmSync(user, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(user, { recursive: true, force: true }));
   const home = join(user, '.aula');
   mkdirSync(home);
   const backends = { agy: { model: 'example' } };
@@ -156,7 +156,7 @@ test('--check reads the default installation and reports explicit defaults', (t)
 
 test('--check rejects missing and malformed files in the default installation', (t) => {
   const user = mkdtempSync(join(tmpdir(), 'aula-user-'));
-  t.after(() => rmSync(user, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(user, { recursive: true, force: true }));
   const home = join(user, '.aula');
   const missing = checkDefault(user);
   assert.equal(missing.status, 1);
