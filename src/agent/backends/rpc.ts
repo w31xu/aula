@@ -1,6 +1,8 @@
 import { type Connection, type Packet, record } from './process.ts';
 
-export function createRpc({ send, receive }: Connection) {
+type MapError = (method: string, params: Packet, error: unknown) => Error | undefined;
+
+export function createRpc({ send, receive }: Connection, mapError?: MapError) {
   let sequence = 0;
   async function next() {
     for (;;) {
@@ -27,7 +29,7 @@ export function createRpc({ send, receive }: Connection) {
       const packet = await next();
       if (packet.id === id) {
         if (packet.error !== undefined) {
-          throw new Error(`Backend rejected ${method}`);
+          throw mapError?.(method, params, packet.error) ?? new Error(`Backend rejected ${method}`);
         }
         return record(packet.result);
       }

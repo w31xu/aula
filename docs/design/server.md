@@ -139,6 +139,12 @@ Use `doctor held --all` for all agents. Read `listUnresolved()` to show the
 agent, message ID, revision, attempt, state, reason, input, committed
 operations, saved output, and valid decisions. Live turns are excluded.
 
+`session_in_use` means Codex refused to resume the thread because another
+writer owns it. Aula did not submit the prompt on this attempt. Close the
+other writer, then use `doctor held` and retry the held message. Sending a
+new request queues another input behind it. A generic `handler_failure`
+does not establish whether the provider received the prompt.
+
 An earlier input can block a later request. Review external effects and
 pass the held message ID and observed revision to
 [`resolve`](actor-runtime.md#resolve-a-held-delivery). For a direct request,

@@ -96,6 +96,7 @@ function unresolved(db: DatabaseSync, hooks: Hooks) {
         attempt: Number(row.attempt),
         revision: Number(row.revision),
         status: String(row.status),
+        decisions: decisions(String(row.status)),
         operations: operations(db, input),
         output: row.prepared_output === null ? undefined : outputOf(String(row.prepared_output)),
         reason: row.rejection_reason ?? 'unknown_outcome',
@@ -103,17 +104,17 @@ function unresolved(db: DatabaseSync, hooks: Hooks) {
     });
 }
 
+function decisions(status: string): Decision[] {
+  if (status === 'processing') {
+    return ['retry', 'complete', 'discard'];
+  }
+  return status === 'prepared' ? ['reapply', 'discard'] : [];
+}
+
 function validate(status: string, decision: Decision) {
-  if (decision === 'discard' && (status === 'processing' || status === 'prepared')) {
-    return;
+  if (!decisions(status).includes(decision)) {
+    throw new Error('Invalid decision for delivery');
   }
-  if (status === 'prepared' && decision === 'reapply') {
-    return;
-  }
-  if (status === 'processing' && (decision === 'complete' || decision === 'retry')) {
-    return;
-  }
-  throw new Error('Invalid decision for delivery');
 }
 
 type Resolution = { id: string; revision: number; decision: Decision };
@@ -149,6 +150,21 @@ function resolve(
   if (result.receiver !== undefined) {
     hooks.wake(result.receiver);
   }
+  return readResolution(db, id);
+}
+function readResolution(db: DatabaseSync, id: string) {
+  const row = db
+    .prepare('SELECT status,revision,rejection_reason FROM deliveries WHERE message_id=?')
+    .get(id);
+  if (!row) {
+    throw new Error('Missing delivery');
+  }
+  return {
+    id,
+    status: String(row.status),
+    revision: Number(row.revision),
+    reason: row.rejection_reason,
+  };
 }
 
 export function createRecovery(db: DatabaseSync, limit: number, hooks: Hooks) {

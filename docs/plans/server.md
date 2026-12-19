@@ -100,9 +100,9 @@ never reach the replacement.
 
 ## 5. Diagnose and resolve held work
 
-- [ ] Expose held inputs through `doctor held --all` and `--agent NAME`.
+- [x] Expose held inputs through `doctor held --all` and `--agent NAME`.
   Include the blocking message, revision, and permitted decisions.
-- [ ] Serialize `doctor resolve` with management. Pass decisions to the
+- [x] Serialize `doctor resolve` with management. Pass decisions to the
   runtime and report the observed outcome.
 
 Hold an earlier input and verify the next request reports the correct

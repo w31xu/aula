@@ -1,4 +1,5 @@
 import type { createRuntime } from '../actor/runtime.ts';
+import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import type { createRegistry } from './registry.ts';
 import { requests } from './requests.ts';
@@ -81,12 +82,23 @@ export function routes(registry: Registry, runtime: Runtime) {
   const { admit, manage, drain } = management(registry);
   const { inspect, change } = lifecycle(registry, runtime);
   const request = requests(runtime, admit);
+  const diagnose = holds(runtime, registry.agents, manage);
   function route(input: HttpRequest) {
-    const { method, url, body } = input;
-    const path = url.pathname;
-    if (path.split('/')[1] === 'requests') {
+    const resource = input.url.pathname.split('/')[1];
+    if (resource === 'holds') {
+      return diagnose(input);
+    }
+    if (resource === 'requests') {
       return request(input);
     }
+    return agentRoute(input);
+  }
+  function agentRoute(input: HttpRequest) {
+    const {
+      method,
+      url: { pathname: path },
+      body,
+    } = input;
     if (method === 'POST' && path === '/agents') {
       return inspect(registry.create(runtime, body));
     }

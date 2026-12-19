@@ -110,7 +110,7 @@ export function openStorage(
         if (isDraining()) {
           throw new Error('Runtime is closed');
         }
-        recovery.resolve(request);
+        return recovery.resolve(request);
       }),
       actors: { start: guard(actors.start), stop: guard(actors.stop), fail: guard(actors.fail) },
       complete: guard((input: string, output?: Envelope | string) => {

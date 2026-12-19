@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { ConfigError, loadConfig } from '../config.ts';
 import { ClientError, call, identify } from './client.ts';
+import { doctor } from './doctor.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
 import { send, show } from './requests.ts';
 
@@ -58,6 +59,9 @@ async function execute(input: Args) {
   } = input;
   if (command === 'doctor configs' && args.length === 0) {
     return loadConfig(home);
+  }
+  if (command === 'doctor held' || command === 'doctor resolve') {
+    return doctor(input);
   }
   if (command === 'list' && args.length === 0) {
     return call(home, '/agents');

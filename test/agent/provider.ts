@@ -12,12 +12,25 @@ let prompt = '';
 function complete(status: string) {
   send({ method: 'turn/completed', params: { threadId: 'thread-a', turn: { id: 't', status } } });
 }
+function openThread(id: unknown, thread: string | undefined) {
+  if (thread === 'missing') {
+    send({ id, error: { code: 1 } });
+    return;
+  }
+  if (thread === undefined || !existsSync('writer')) {
+    send({ id, result: { thread: { id: 'thread-a' } } });
+    return;
+  }
+  const message = readFileSync('writer', 'utf8') || `thread ${thread} already has an active writer`;
+  send({ id, error: { code: -32600, message } });
+}
+
 async function codex({ id, method, params }: Record<string, unknown>) {
   const config = params as {
     cwd: string;
     sandbox: string;
     approvalPolicy: string;
-    threadId: string;
+    threadId?: string;
     model: string;
     developerInstructions: string;
     input: { text: string }[];
@@ -32,11 +45,7 @@ async function codex({ id, method, params }: Record<string, unknown>) {
     assert.equal(realpathSync(config.cwd), realpathSync('.'));
     assert.equal(config.model, 'test-model');
     assert.match(config.developerInstructions, /Review changes/);
-    if (config.threadId === 'missing') {
-      send({ id, error: { code: 1 } });
-      return;
-    }
-    reply({ thread: { id: 'thread-a' } });
+    openThread(id, config.threadId);
   }
   if (method === 'turn/start') {
     prompt = config.input[0]?.text ?? '';

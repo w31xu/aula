@@ -30,13 +30,18 @@ export function installation(t: TestContext) {
         child.kill('SIGKILL');
       }
     });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (data: string) => {
+      stderr += data;
+    });
     const exit = once(child, 'exit');
     const ready = await Promise.race([once(child.stdout, 'data'), exit]);
     assertReady(ready[0]);
-    return async (signal: NodeJS.Signals = 'SIGTERM') => {
+    const stop = async (signal: NodeJS.Signals = 'SIGTERM') => {
       child.kill(signal);
       return await exit;
     };
+    return Object.assign(stop, { exit, logs: () => stderr });
   }
   function cli(...command: string[]) {
     return spawnSync(process.execPath, ['src/cli/main.ts', ...command, '--home', home], {

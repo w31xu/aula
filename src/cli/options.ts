@@ -5,8 +5,13 @@ const HELP = new Map([
     '',
     'COMMAND\n\nCommands: create, list, inspect, stop, start, reset, remove, send, show, doctor',
   ],
-  ['doctor', 'COMMAND\n\nCommands: configs'],
+  ['doctor', 'COMMAND\n\nCommands: configs, held, resolve'],
   ['doctor configs', '[--check]\n\nValidate local settings and print their sources.'],
+  ['doctor held', '--all | --agent NAME\n\nShow held messages and available decisions.'],
+  [
+    'doctor resolve',
+    'MESSAGE_ID DECISION --revision NUMBER\n\nChoose retry, complete, discard or reapply from doctor held.',
+  ],
   [
     'send',
     'NAME CONTENT [--id REQUEST_ID] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.',
@@ -31,6 +36,8 @@ const OPTIONS = new Map([
   ['send', ['id', 'detach']],
   ['show', ['agent', 'limit']],
   ['list', ['all']],
+  ['doctor held', ['all', 'agent']],
+  ['doctor resolve', ['revision']],
   ['doctor configs', ['check']],
   ['create', ['backend', 'workspace', 'instructions']],
 ]);
@@ -58,6 +65,7 @@ export function parse() {
       home: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       agent: { type: 'string' },
+      revision: { type: 'string' },
       limit: { type: 'string' },
       id: { type: 'string' },
       detach: { type: 'boolean' },

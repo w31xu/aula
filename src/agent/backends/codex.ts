@@ -1,9 +1,21 @@
+import { SessionInUseError } from '../../failure.ts';
 import type { AgentBackend, RunInput } from '../types.ts';
 import { FORMAT, type Options, type Packet, record, runProcess, text } from './process.ts';
 import { createRpc } from './rpc.ts';
 
 type CodexOptions = Options & { sandbox?: 'read-only' | 'workspace-write' };
 type Rpc = ReturnType<typeof createRpc>;
+
+function codexError(method: string, params: Packet, error: unknown) {
+  if (method !== 'thread/resume') {
+    return;
+  }
+  const { code, message } = record(error);
+  if (code === -32600 && message === `thread ${params.threadId} already has an active writer`) {
+    return new SessionInUseError();
+  }
+  return;
+}
 
 async function openThread(rpc: Rpc, options: CodexOptions, input: RunInput) {
   const binding = options.bindings.read(input.agentId);
@@ -94,7 +106,7 @@ export function createCodexBackend(options: CodexOptions): AgentBackend {
   return {
     run(input) {
       return runProcess({ command: 'codex', args: ['app-server'], options, input }, (connection) =>
-        execute(createRpc(connection), options, input),
+        execute(createRpc(connection, codexError), options, input),
       );
     },
   };

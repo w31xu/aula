@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { failureReason } from '../failure.ts';
 import { createDispatcher } from './dispatcher.ts';
 import { snapshot, validate, validateContent } from './storage/messages.ts';
 import { openStorage } from './storage/open.ts';
@@ -87,9 +88,9 @@ async function invoke(
     const output = snapshot(result);
     validate(output, maxContentBytes);
     return { success: true, output } as const;
-  } catch {
+  } catch (error) {
     turn.expire();
-    return { success: false } as const;
+    return { success: false, reason: failureReason(error) } as const;
   }
 }
 
@@ -120,8 +121,8 @@ function createRunner(
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     if (!result.success) {
       supervisor.discard(actorId);
-      deliveries.hold(message.id);
-      report(actorId, message.id, 'handler_failure');
+      deliveries.hold(message.id, result.reason);
+      report(actorId, message.id, result.reason);
       return;
     }
     storage.complete(message.id, result.output);
@@ -189,7 +190,7 @@ export function createRuntime(options: RuntimeOptions) {
     recent: storage.recent,
     listUnresolved: storage.listUnresolved,
     resolve(id: string, revision: number, decision: Decision) {
-      storage.resolve({ id, revision, decision });
+      return storage.resolve({ id, revision, decision });
     },
     spawn(requestId: string, key: string) {
       return inbox.spawn(requestId, key);

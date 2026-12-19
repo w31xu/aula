@@ -60,12 +60,12 @@ export function createDeliveries(db: DatabaseSync) {
     claim(id: string) {
       return transact(db, () => claim.run(id).changes === 1);
     },
-    hold(id: string) {
+    hold(id: string, reason: string) {
       transact(db, () =>
         db
-          .prepare(`UPDATE deliveries SET rejection_reason='handler_failure', revision=revision+1
+          .prepare(`UPDATE deliveries SET rejection_reason=?, revision=revision+1
         WHERE message_id=? AND status='processing'`)
-          .run(id),
+          .run(reason, id),
       );
     },
     acknowledge(id: string, reply: string | null) {
