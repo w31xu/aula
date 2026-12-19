@@ -5,9 +5,7 @@ One foreground server owns each Aula installation. It runs the
 Each agent is one actor. Each external request is one message. The
 runtime stores the reply on that message's delivery when it completes.
 
-The commands below describe the planned server. See
-[Development](../development.md) for available commands and the
-[implementation plan](../plans/server.md) for progress.
+See [Development](../development.md) for setup and local CLI usage.
 
 ## Running Aula
 

@@ -112,12 +112,12 @@ decision and confirm the CLI never repeats it.
 
 ## 6. Verify the complete server
 
-- [ ] Run the CLI against a separate server process. Exercise help at every
+- [x] Run the CLI against a separate server process. Exercise help at every
   command level, argument errors, output streams, and bounded request bodies.
-- [ ] Restart with pending, processing, and completed requests. Preserve
+- [x] Restart with pending, processing, and completed requests. Preserve
   stopped and failed agents. Resume eligible pending work and hold
   interrupted inputs. Read committed replies without rerunning the backend.
-- [ ] Exercise SIGINT, SIGTERM, abrupt exit, and a fatal storage error.
+- [x] Exercise SIGINT, SIGTERM, abrupt exit, and a fatal storage error.
   Confirm logs omit message bodies and raw provider errors.
 
 Use one temporary home for the full sequence. Create an agent, send two

@@ -12,6 +12,110 @@ function events(home: string) {
   return readFileSync(join(home, 'events'), 'utf8').split('\n');
 }
 
+test('one installation resumes only until reset and retains results after retirement', async (t) => {
+  const f = await reviewer(t);
+  const send = (id: string) => f.cli('send', 'review', 'hello', '--id', id);
+  assert.equal(send('one').stdout, 'OK\n');
+  assert.deepEqual(await f.stop('SIGINT'), [0, null]);
+  const stop = await f.start();
+  assert.equal(send('two').stdout, 'OK\n');
+  assert.equal(JSON.parse(f.cli('show', 'one').stdout).reply, 'OK');
+  assert.equal(f.cli('reset', 'review').status, 0);
+  assert.equal(send('three').stdout, 'OK\n');
+  assert.equal(f.cli('remove', 'review').status, 0);
+  assert.deepEqual(
+    events(f.paths.home).filter((x) => x.startsWith('thread/')),
+    ['thread/start', 'thread/resume', 'thread/start'],
+  );
+  assert.equal(JSON.parse(f.cli('show', 'two').stdout).reply, 'OK');
+  assert.deepEqual(await stop(), [0, null]);
+});
+
+test('abrupt exit holds interrupted turns and resumes only eligible inputs', async (t) => {
+  const f = await reviewer(t);
+  const { home } = f.paths;
+  const create = (name: string) =>
+    JSON.parse(
+      f.cli('create', name, '--backend', 'codex', '--instructions', 'Review changes.').stdout,
+    );
+  const other = create('other');
+  create('disabled');
+  assert.equal(f.cli('stop', 'disabled').status, 0);
+  assert.equal(f.cli('send', 'review', 'hello', '--id', 'done').status, 0);
+  assert.equal(f.cli('send', 'review', 'cancel', '--id', 'interrupted', '--detach').status, 0);
+  assert.equal(f.cli('send', 'review', 'hello', '--id', 'blocked', '--detach').status, 0);
+  await call(home, '/requests', 'POST', {
+    requestId: 'queued',
+    content: 'hello',
+    agentId: other.id,
+  });
+  assert.equal(JSON.parse(f.cli('show', 'interrupted').stdout).status, 'running');
+  assert.equal(JSON.parse(f.cli('show', 'queued').stdout).status, 'pending');
+  for (let i = 0; i < 200 && events(home).filter((x) => x === 'turn/start').length < 2; i++) {
+    await delay(10);
+  }
+  assert.equal(events(home).filter((x) => x === 'turn/start').length, 2);
+  await f.stop('SIGKILL');
+  const stop = await f.start();
+  assert.equal(JSON.parse(f.cli('show', 'done').stdout).reply, 'OK');
+  assert.equal(JSON.parse(f.cli('show', 'blocked').stdout).reason, 'unknown_outcome');
+  assert.equal(JSON.parse(f.cli('inspect', 'disabled').stdout).status, 'stopped');
+  assert.equal(f.cli('send', 'other', 'hello', '--id', 'queued').stdout, 'OK\n');
+  assert.equal(events(home).filter((x) => x === 'turn/start').length, 3);
+  await stop();
+});
+
+test('shutdown drains a live turn without claiming the next input', async (t) => {
+  const f = await reviewer(t);
+  const { home, socket } = f.paths;
+  for (const content of ['paused', 'hello']) {
+    await call(home, '/requests', 'POST', { requestId: content, content, agentId: f.agent.id });
+  }
+  assert.equal(JSON.parse(f.cli('show', 'paused').stdout).status, 'running');
+  const exiting = f.stop();
+  for (let i = 0; i < 100 && existsSync(socket); i++) {
+    await delay(10);
+  }
+  writeFileSync(join(home, 'release'), '');
+  assert.deepEqual(await exiting, [0, null]);
+  const db = new DatabaseSync(f.paths.database);
+  const rows = db.prepare('SELECT status FROM deliveries ORDER BY sequence').all();
+  db.close();
+  assert.deepEqual(
+    rows.map((row) => row.status),
+    ['completed', 'pending'],
+  );
+});
+
+test('fatal storage failures stop admission, omit sensitive data and hold the input', {
+  timeout: 10000,
+}, async (t) => {
+  const f = await reviewer(t);
+  await f.stop();
+  const db = new DatabaseSync(f.paths.database);
+  db.exec(`CREATE TRIGGER reject_ack BEFORE UPDATE ON deliveries WHEN NEW.status='completed'
+ BEGIN SELECT RAISE(ABORT,'private storage detail'); END;`);
+  db.close();
+  const stop = await f.start();
+  assert.equal(f.cli('send', 'review', 'private input', '--id', 'lost', '--detach').status, 0);
+  assert.deepEqual(await stop.exit, [1, null]);
+  assert.match(stop.logs(), /storage_failure/);
+  assert.doesNotMatch(stop.logs(), /private/);
+  assert.equal(f.cli('list', '--all').status, 1);
+  const close = await f.start();
+  assert.equal(JSON.parse(f.cli('show', 'lost').stdout).status, 'blocked');
+  await close();
+});
+
+test('logs omit raw provider errors and request content', async (t) => {
+  const f = await reviewer(t);
+  const result = f.cli('send', 'review', 'exit', '--id', 'broken');
+  assert.equal(result.status, 1);
+  await f.stop();
+  assert.match(f.stop.logs(), /handler_failure/);
+  assert.doesNotMatch(f.stop.logs() + result.stderr, /private provider error|exit/);
+});
+
 test('shutdown stops dispatch while another agent is still being reset', async (t) => {
   const f = await reviewer(t);
   const { home, socket, file, database } = f.paths;

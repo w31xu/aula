@@ -50,6 +50,7 @@ async function codex({ id, method, params }: Record<string, unknown>) {
   if (method === 'turn/start') {
     prompt = config.input[0]?.text ?? '';
     if (prompt === 'exit') {
+      process.stderr.write('private provider error\n');
       process.exit(1);
     }
     reply({ turn: { id: 't' } });
