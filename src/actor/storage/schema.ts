@@ -39,6 +39,9 @@ export const SCHEMA = `
   CREATE INDEX IF NOT EXISTS mailbox ON deliveries (actor_id, sequence)
     WHERE status NOT IN ('completed', 'discarded','deferred');
 
+  CREATE INDEX IF NOT EXISTS unfinished ON deliveries(message_id)
+    WHERE status NOT IN ('completed','discarded');
+
   CREATE UNIQUE INDEX IF NOT EXISTS result_for ON messages(in_reply_to) WHERE outcome IS NOT NULL;
   CREATE INDEX IF NOT EXISTS requests_by_input ON messages(local_input) WHERE local_input IS NOT NULL;
   CREATE VIEW IF NOT EXISTS outstanding AS

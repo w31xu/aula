@@ -30,6 +30,35 @@ async function until(isReady: () => boolean) {
   assert.fail('Expected delivery state');
 }
 
+test('only collaboration requests reserve capacity until their results are consumed', async (t) => {
+  const { r } = setup(t, {
+    bot: () => async (message, ctx) => {
+      if (message.outcome) {
+        throw new Error('Hold the result');
+      }
+      ctx.send('notice', { receiver: observer, content: 'notice' });
+      ctx.request('work', { receiver: worker, content: 'question' });
+      return { type: 'defer' };
+    },
+    observer: () => async () => {
+      throw new Error('Hold the notice');
+    },
+    worker: () => async () => ({ type: 'reply', content: 'answer' }),
+  });
+  const bot = r.spawn('bot', 'bot');
+  const observer = r.spawn('observer', 'observer');
+  const worker = r.spawn('worker', 'worker');
+  r.send('start', { receiver: bot, content: 'start' });
+  await until(() => r.listUnresolved().length === 2);
+  const result = r.listUnresolved().find((item) => item.message.outcome === 'reply');
+  assert.ok(result);
+  assert.equal(r.inspect(bot.id).outstanding, 1);
+  assert.equal(r.inspect(worker.id).outstanding, 0);
+  r.resolve(result.message.id, result.revision, 'complete');
+  assert.equal(r.inspect(observer.id).occupancy, 1);
+  assert.equal(r.inspect(bot.id).outstanding, 0);
+});
+
 test('a reserved result survives a held requester, stop and restart', async (t) => {
   const { r, start } = setup(t, {
     bot: () => async (_, ctx) => {

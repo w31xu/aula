@@ -72,6 +72,36 @@ Review whether each dependency belongs there even when lint permits it.
 | `npm run check` | Run verification and coverage. |
 | `npm run knip` | Find unused files, exports and dependencies. |
 
+## Measuring request latency
+
+Use `aula show REQUEST_ID --follow` for progress and `aula inspect NAME`
+for mailbox occupancy and outstanding results. Check held attempts with
+`aula doctor held --agent NAME` and use the server's failure logs to
+identify the failing operation.
+A message's creation time alone cannot distinguish queueing from execution.
+
+For a local timing probe, use a disposable installation and a monotonic
+clock. Measure submission through completion, acceptance through handler
+entry (including claim), and handler entry through return. Compare fresh
+and resumed sessions separately. A simulated provider measures local
+process and protocol overhead only.
+
+To check SQLite and waiter costs, use the same fixture on both revisions.
+
+1. Seed 0, 1,000 and 10,000 completed collaborations for the same bot.
+   Each has a root input, a delegated request and its consumed result.
+2. Keep 100 roots deferred with one pending child each. Pause dispatch.
+   Register 20 distinct requests with `?wait`. Measure `notify()`, the
+   sender's outstanding count and `inspect()` separately. Discard four
+   warmups and compare the median of 31 runs.
+3. With history fixed at 10,000, vary waiters from 1 to 100. Then keep
+   20 waiters and vary delegation depth from one to eight. For a combined
+   delay sample, schedule an immediate before notifying and inspecting
+   once, then measure until the immediate runs.
+4. Verify that the count includes deferred delegations and unconsumed
+   results. Check write costs separately with dispatch enabled. Avoid
+   absolute timing thresholds in the test suite.
+
 ## Backend verification
 
 To enable delegation, put `aula` on the provider's PATH, choose a

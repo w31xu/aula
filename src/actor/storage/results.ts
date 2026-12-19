@@ -3,7 +3,15 @@ import type { DatabaseSync } from 'node:sqlite';
 import { enqueue } from './messages.ts';
 
 export function outstanding(db: DatabaseSync, id: string) {
-  return Number(db.prepare('SELECT count(*) AS n FROM outstanding WHERE sender_id=?').get(id)?.n);
+  // CROSS JOIN keeps SQLite on unfinished deliveries even with a long message history.
+  const row = db
+    .prepare(`
+    SELECT count(*) AS n FROM deliveries d CROSS JOIN messages m ON m.id=d.message_id
+    WHERE d.status NOT IN ('completed','discarded') AND m.local_input IS NOT NULL
+      AND CASE WHEN m.outcome IS NULL THEN m.sender_id ELSE m.receiver_id END = ?
+  `)
+    .get(id);
+  return Number(row?.n);
 }
 
 export function consumeLate(db: DatabaseSync, input: string) {
