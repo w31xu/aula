@@ -66,6 +66,13 @@ function checkDirectory(f: Awaited<ReturnType<typeof setup>>, workspace: string)
   }
 }
 
+function botPrompts(workspace: string): string[] {
+  return readFileSync(join(workspace, 'instructions'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+}
+
 async function until(isReady: () => boolean) {
   for (let n = 0; n < 500; n++) {
     if (isReady()) {
@@ -115,6 +122,11 @@ test('one slot resumes the full chain after shutdown between delegation and work
   const instructions = readFileSync(join(f.alice.workspace, 'instructions'), 'utf8');
   assert.match(instructions, /aula list --bots/);
   assert.match(instructions, /alice/);
+  const resumed = botPrompts(f.bob.workspace).at(-1) ?? '';
+  assert.match(resumed, /Aula routes.*reply.*original caller/i);
+  assert.match(resumed, /aula send.*new request.*never.*reply/i);
+  assert.match(resumed, /result event.*input/i);
+  assert.match(resumed, /never report a receipt as a result/i);
   for (const name of ['alice', 'bob', 'reviewer']) {
     const agent = JSON.parse(f.cli('--json', 'inspect', name).stdout);
     assert.equal(agent.occupancy, 0);
@@ -278,6 +290,14 @@ test('a downgrade permits waiting for a sibling but prevents further delegation'
   const stop = await f.start();
   const result = await call<RequestResult>(f.home, '/requests/fan?wait');
   assert.equal(result.reply, 'both');
+  const prompts = botPrompts(f.alice.workspace);
+  assert.equal(prompts.length, 3);
+  for (const prompt of prompts.slice(1)) {
+    assert.match(prompt, /Aula routes.*reply.*original caller/i);
+    assert.match(prompt, /silent.*discarded.*no answer/i);
+    assert.match(prompt, /defer.*another result/i);
+    assert.doesNotMatch(prompt, /aula send/);
+  }
   assert.equal(JSON.parse(f.cli('--json', 'inspect', 'alice').stdout).outstanding, 0);
   await stop();
 });

@@ -196,11 +196,17 @@ a receipt from the bot that consumes it.
 | Operator discard | Abandon the request | `discarded` |
 | `defer` | Leave the request open | None yet |
 
-Each outgoing request records the local input the bot is answering.
-The result's `inReplyTo` identifies the outgoing request. For example,
-C points to B, so Bob can resume B when C's result arrives. Follow-up
-requests made during that turn also point to B. The runtime determines
-the recipient even when several requests share a session.
+A result event carries the original request in `input`. The fields
+`inReplyTo` and `from` identify the delegated request and its responder.
+Use `result` and `content` to answer `input`. A `silent` or `discarded`
+result supplies no answer. If the caller needs one, explain the gap
+or seek more information.
+
+When Reviewer finishes C, Bob resumes B. Bob returns
+`{"type":"reply","content":"..."}` and Aula delivers the answer to Alice.
+Running `aula send alice` opens a separate request. If Bob then returns
+`silent`, B closes without an answer. Use `send` only for new work.
+A follow-up delegation during this turn also belongs to B.
 
 Process results individually. Offer `defer` only to bots. A bot may defer
 only when another result for the same input is in flight or queued.
