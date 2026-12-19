@@ -10,6 +10,7 @@ const OPTIONS = {
   limit: { type: 'string' },
   id: { type: 'string' },
   detach: { type: 'boolean' },
+  follow: { type: 'boolean' },
   all: { type: 'boolean' },
   bots: { type: 'boolean' },
   workers: { type: 'boolean' },
@@ -54,15 +55,15 @@ const COMMANDS = new Map<string, Command>([
   [
     'send',
     {
-      help: 'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.\nTo answer the original caller, return a reply from the turn.',
+      help: 'NAME CONTENT [--id KEY] [--detach]\n\nWait for a reply by default. Interactive terminals show progress on stderr. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.\nFor operators, --id is the request ID used by show.\nDuring a bot turn, --id is an operation key scoped to the current input.\nReuse it on retries. A bot send returns immediately with a message ID.\nMatch it to inReplyTo on the result. Only operator requests support show.\nTo answer the original caller, return a reply from the turn.',
       options: ['id', 'detach'],
     },
   ],
   [
     'show',
     {
-      help: 'REQUEST_ID | --agent NAME [--limit COUNT]\n\nShow a request with its running agents or result. List recent operator requests with --agent (default: 10, range: 1-100).',
-      options: ['agent', 'limit'],
+      help: 'REQUEST_ID [--follow] | --agent NAME [--limit COUNT]\n\nShow a request with its running agents or result. Use --follow to wait until finished or blocked. Progress goes to stderr unless --json is set. List recent operator requests with --agent (default: 10, range: 1-100).',
+      options: ['agent', 'limit', 'follow'],
     },
   ],
   ['link', { help: 'WORKER --to BOT\n\nLink an unlinked worker to a bot.', options: ['to'] }],

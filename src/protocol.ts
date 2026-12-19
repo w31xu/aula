@@ -42,6 +42,11 @@ export type RequestResult = RequestState & {
   message: Message;
   reply: string | null;
 };
+export type RequestProgress = {
+  cursor: string;
+  status: 'pending' | 'running';
+  runningAgents?: string[];
+};
 export type RecentRequest = {
   requestId: string;
   createdAt: number;

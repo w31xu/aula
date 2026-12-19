@@ -1,10 +1,26 @@
-import type { RequestResult } from '../protocol.ts';
+import { hash } from 'node:crypto';
+import type { RequestProgress, RequestResult } from '../protocol.ts';
 import { HttpError } from './http.ts';
+
+function snapshot(result: RequestResult, after: string | null) {
+  if (result.status !== 'running' && result.status !== 'pending') {
+    return result;
+  }
+  if (after === null) {
+    return;
+  }
+  const progress =
+    result.status === 'running'
+      ? { status: result.status, runningAgents: result.runningAgents ?? [] }
+      : { status: result.status };
+  const cursor = hash('sha256', JSON.stringify(progress));
+  return cursor === after ? undefined : { ...progress, cursor };
+}
 
 export function createWaiters() {
   const listeners = new Set<() => void>();
-  function wait(read: () => RequestResult, signal: AbortSignal) {
-    return new Promise<RequestResult>((resolve, reject) => {
+  function wait(read: () => RequestResult, signal: AbortSignal, after: string | null = null) {
+    return new Promise<RequestResult | RequestProgress>((resolve, reject) => {
       function remove() {
         listeners.delete(check);
         signal.removeEventListener('abort', cancel);
@@ -15,8 +31,8 @@ export function createWaiters() {
       }
       function check() {
         try {
-          const result = read();
-          if (result.status !== 'running' && result.status !== 'pending') {
+          const result = snapshot(read(), after);
+          if (result) {
             remove();
             resolve(result);
           }

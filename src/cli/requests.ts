@@ -1,25 +1,49 @@
 import { randomUUID } from 'node:crypto';
-import type { RecentRequest, RequestResult } from '../protocol.ts';
+import type { RecentRequest, RequestProgress, RequestResult } from '../protocol.ts';
 import { isValidRequestId } from '../request-id.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { blockedGuidance, checkRequest } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 import { callingTurn } from './turn.ts';
 
-function lookup(home: string | undefined, id: string) {
+async function follow(home: string | undefined, path: string) {
+  let cursor = '';
+  for (;;) {
+    const result = await call<RequestProgress | RequestResult>(home, `${path}?follow=${cursor}`);
+    if (!('cursor' in result)) {
+      return result;
+    }
+    cursor = result.cursor;
+    const names = result.runningAgents?.map((name) => JSON.stringify(name).slice(1, -1));
+    process.stderr.write(names ? `Running: ${names.join(', ')}\n` : 'Pending\n');
+  }
+}
+
+function lookup(values: Args['values'], id: string) {
   if (!isValidRequestId(id)) {
     throw new UsageError('show');
   }
-  return call<RequestResult>(home, `/requests/${encodeURIComponent(id)}`);
+  const path = `/requests/${encodeURIComponent(id)}`;
+  if (values.follow && !values.json) {
+    return follow(values.home, path);
+  }
+  return call<RequestResult>(values.home, values.follow ? `${path}?wait` : path);
 }
 
 export async function show({ values, args }: Args) {
   const { home, agent, limit } = values;
   if (args.length === 1 && args[0] && agent === undefined && limit === undefined) {
-    return lookup(home, args[0]);
+    return lookup(values, args[0]);
   }
   const count = Number(limit ?? 10);
-  if (!agent || args.length > 0 || !Number.isInteger(count) || count < 1 || count > 100) {
+  if (
+    values.follow ||
+    !agent ||
+    args.length > 0 ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 100
+  ) {
     throw new UsageError('show');
   }
   const id = await identify(home, agent);
@@ -53,7 +77,7 @@ export async function send({ values, args }: Args) {
 }
 async function display(values: Args['values'], requestId: string) {
   const { home } = values;
-  const result = await waitForResult(home, requestId);
+  const result = await waitForResult(values, requestId);
   if (values.json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
@@ -79,9 +103,13 @@ async function submit(
   }
 }
 
-async function waitForResult(home: string | undefined, requestId: string) {
+async function waitForResult({ home, json }: Args['values'], requestId: string) {
+  const path = `/requests/${encodeURIComponent(requestId)}`;
   try {
-    return await call<RequestResult>(home, `/requests/${encodeURIComponent(requestId)}?wait`);
+    if (!json && process.stdout.isTTY && process.stderr.isTTY) {
+      return await follow(home, path);
+    }
+    return await call<RequestResult>(home, `${path}?wait`);
   } catch (cause) {
     throw new ClientError(
       `Request accepted. Result unavailable. ${checkRequest(requestId, home)}`,

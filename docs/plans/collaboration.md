@@ -116,10 +116,11 @@ while stopped. Retry a held result without rerunning the worker.
 - [x] Derive the status of an open request from its delivery and the work
   it depends on. Report the actual blocking head or disabled agent.
   Keep `show` and the waiting response consistent.
-- [x] Replace the CLI polling loop with one waiting request. Check status
-  and register the waiter synchronously. Recheck after relevant commits,
-  holds, and lifecycle changes. Release waiters on disconnect or shutdown.
-  Preserve immediate receipts for `--detach`.
+- [x] Register a waiter and check status synchronously. Recheck after
+  commits, holds, and lifecycle changes. Release waiters on disconnect or
+  shutdown. Preserve immediate receipts for `--detach`.
+- [x] Wait for a final result in JSON mode. For [text progress](../design/server.md#following-progress),
+  resume from the last cursor and report changes to the running agents.
 
 Complete a request before registration and immediately after registration.
 Both cases must finish without periodic reads. Attach two waiters to one

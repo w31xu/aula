@@ -166,6 +166,22 @@ original request shows Reviewer. As each result is handled, the name
 changes to Bob and then Alice. Parallel turns appear together. Derive
 the names from the current request snapshot without storing a history.
 
+### Following progress
+
+Use `aula show REQUEST_ID --follow` to wait for completion, discard or a
+block. Print the current pending or running state and changes to the set of
+running agents on stderr. Print the final snapshot once on stdout with the
+same exit status as `show`. The flag requires a single request ID.
+With `--json`, wait quietly and return one JSON result.
+
+An operator's `send` shows the same progress after acceptance when stdout
+and stderr are terminals. Detached sends, turn sends, JSON output and
+redirected sends keep their existing behavior. Ctrl-C ends the wait only.
+Use the original ID to follow again. Progress is a snapshot and short
+transitions may be missed between reads.
+
+### Request status
+
 `show --agent NAME` lists request IDs, submission times, and statuses.
 Select external requests for the current actor in descending mailbox
 sequence before applying `--limit` (default 10, range 1–100).
@@ -182,7 +198,12 @@ read. Store no separate request state.
 | `blocked` | No branch can proceed because of a held head or disabled actor. |
 | `pending` | The input or a dependency is queued and can proceed. |
 
-Use one `GET /requests/:id?wait` to wait for a terminal or blocked state.
+Use `GET /requests/:id?wait` to wait quietly for a terminal or blocked state.
+For live progress, `GET /requests/:id?follow` returns the current active
+status, running names if applicable and an opaque cursor. Pass it back as
+`?follow=CURSOR` to wait until the visible snapshot differs. Check on
+subscription and on runtime changes, including claim, without a timer.
+Always return a full terminal or blocked result without a cursor.
 Follow each deferred input to its outstanding requests or queued results.
 Stopping a coordinator leaves downstream work free to run. Once a result
 queues at the stopped coordinator, that branch is blocked. A turn draining
@@ -315,6 +336,7 @@ socket access can omit it.
 | `remove` | `DELETE /agents/:id` |
 | `send` | `POST /requests` with request ID, agent ID, and content |
 | `show REQUEST_ID` | `GET /requests/:id` |
+| `show REQUEST_ID --follow` | `GET /requests/:id?follow=CURSOR` for text progress, `?wait` for JSON |
 | `link WORKER --to BOT` | `POST /agents/:id/link` with `botId` |
 | `unlink WORKER` | `POST /agents/:id/unlink` |
 | `show --agent NAME` | `GET /requests?agentId=:id&limit=:limit` |

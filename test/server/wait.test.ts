@@ -224,8 +224,9 @@ test('stopping a coordinator blocks its result only after downstream work finish
   await live.promise;
   const waiting = read('?wait');
   await runtime.stop(bob.id);
-  const active = await read();
-  assert.ok('status' in active);
+  const active = await read('?follow');
+  assert.ok('cursor' in active);
+  const following = read(`?follow=${active.cursor}`);
   assert.equal(active.status, 'running');
   assert.deepEqual(active.runningAgents, ['reviewer']);
   release.resolve();
@@ -235,6 +236,7 @@ test('stopping a coordinator blocks its result only after downstream work finish
   assert.equal(blocked.blockerName, 'bob');
   assert.equal(blocked.reason, 'stopped');
   assert.equal(blocked.head.status, 'pending');
+  assert.deepEqual(await following, blocked);
   assert.deepEqual(await read(), blocked);
   runtime.start(bob.id);
   const answer = await read('?wait');
@@ -252,7 +254,9 @@ test('the original request tracks parallel turns before defer and during result 
   const answering = Promise.withResolvers<void>();
   const finishEditing = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
+  const waiters = createWaiters();
   const runtime = createRuntime({
+    onChange: waiters.notify,
     database: join(installation(t).paths.home, 'test.db'),
     concurrency: 3,
     behaviors: {
@@ -292,25 +296,30 @@ test('the original request tracks parallel turns before defer and during result 
   ]);
   const route = requests(
     runtime,
-    createWaiters(),
+    waiters,
     () => {},
     (id) => names.get(id) ?? 'unknown',
   );
-  async function running() {
+  async function running(query = '') {
     const result = await route({
       method: 'GET',
-      url: new URL('http://localhost/requests/req'),
+      url: new URL(`http://localhost/requests/req${query}`),
       signal: new AbortController().signal,
       body: {},
     });
     assert.ok('status' in result);
     assert.equal(result.status, 'running');
-    return result.runningAgents;
+    return result;
   }
   runtime.send('req', { receiver: alice, content: 'compose' });
   await Promise.all([writerStarted.promise, editorStarted.promise]);
-  assert.deepEqual(await running(), ['alice', 'editor', 'writer']);
+  const current = await running('?follow');
+  assert.deepEqual(current.runningAgents, ['alice', 'editor', 'writer']);
+  assert.ok('cursor' in current);
+  const next = running(`?follow=${current.cursor}`);
   finishEditing.resolve();
+  const changed = await next;
+  assert.notDeepEqual(changed.runningAgents, current.runningAgents);
   await answering.promise;
-  assert.deepEqual(await running(), ['alice', 'writer']);
+  assert.deepEqual((await running()).runningAgents, ['alice', 'writer']);
 });

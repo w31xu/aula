@@ -120,6 +120,7 @@ function createRunner(
   storage: ReturnType<typeof openStorage>,
   supervisor: ReturnType<typeof createSupervisor>,
   timeout?: number,
+  onChange?: () => void,
 ) {
   const { inbox, deliveries } = storage;
   function acquire(message: Message, behaviorKey: string) {
@@ -160,6 +161,7 @@ function createRunner(
     if (attempt === undefined) {
       return;
     }
+    onChange?.();
     const turn = createContext(message, inbox, attempt, timeout);
     const result = await invoke(behavior, message, turn, storage.maxContentBytes);
     settle(message, result);
@@ -211,7 +213,7 @@ export function createRuntime(options: RuntimeOptions) {
     concurrency,
     deferred: options.deferDispatch === true,
     isReady: deliveries.isReady,
-    run: createRunner(storage, supervisor, timeout),
+    run: createRunner(storage, supervisor, timeout, options.onChange),
     onFailure: storage.fail,
     onChange: options.onChange,
   });

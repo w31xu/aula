@@ -115,6 +115,16 @@ export function requests(
     const root = { actorId: message.receiver.id, id: message.id, status, revision, attempt };
     return { requestId, message, reply, ...activeState(runtime, root, nameOf, view) };
   }
+  function lookup(url: URL, signal: AbortSignal) {
+    const id = decode(url.pathname.slice('/requests/'.length));
+    const after = url.searchParams.get('follow');
+    if (after !== null) {
+      return waiters.wait(() => show(id, 'detail'), signal, after);
+    }
+    return url.searchParams.has('wait')
+      ? waiters.wait(() => show(id, 'status'), signal)
+      : show(id, 'detail');
+  }
   return ({ method, url, body, signal }: HttpRequest) => {
     if (method === 'POST' && url.pathname === '/requests') {
       return submit(runtime, admit, body);
@@ -123,10 +133,7 @@ export function requests(
       throw new HttpError(404, 'Unknown route');
     }
     if (url.pathname !== '/requests') {
-      const id = decode(url.pathname.slice('/requests/'.length));
-      return url.searchParams.has('wait')
-        ? waiters.wait(() => show(id, 'status'), signal)
-        : show(id, 'detail');
+      return lookup(url, signal);
     }
     const { agentId, limit } = query(url);
     return runtime.recent(agentId, limit).map((requestId): RecentRequest => {
