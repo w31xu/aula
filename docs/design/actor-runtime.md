@@ -201,6 +201,9 @@ locking mode per database. Acquire the file lock with an exclusive
 transaction before enabling lock retention or accessing the schema.
 Refuse a second owner and retain the lock until the connection closes.
 
+Create new databases with the current schema. Reopen databases with the
+same schema for recovery. Cross-version schema migration is unsupported.
+
 Keep transactions short. Never invoke application code or await I/O inside
 a transaction. Confirm each write and update scheduling state before yielding.
 

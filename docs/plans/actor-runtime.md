@@ -41,8 +41,8 @@ turns, nested handler calls, or duplicate claims.
 ## 3. Replies and final delivery
 
 - [x] Store external replies on the original delivery in the acknowledgment
-  transaction. Look up a request by its external send key, including after
-  restart. Preserve receipts when upgrading older databases.
+  transaction. Look up a request by its external send key and recover
+  the original receipt when reopening a database with the same schema.
 - [x] Route internal replies to the sender as correlated final sends.
 - [x] Prepare the envelope and stable output ID. Apply the send and source
   acknowledgment atomically. Record target refusals on the source.

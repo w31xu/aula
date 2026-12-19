@@ -68,6 +68,10 @@ test('reopening preserves immutable receipts, messages and mailbox order', (t) =
   const next = connect(t, path);
   assert.deepEqual(next.spawn('one', 'echo'), receiver);
   assert.deepEqual(next.send('one', { ...input, content: 'hello' }), receipt);
+  const request = next.request('one');
+  assert.equal(request?.message.id, receipt.id);
+  assert.equal(request?.status, 'pending');
+  assert.equal(request?.reply, null);
   const second = next.send('two', input);
   assert.equal(receipt.sequence, 1);
   assert.equal(second.sequence, 2);
@@ -168,20 +172,4 @@ test('rejects unpaired surrogates before SQLite can replace them', (t) => {
   const result = inbox.send('input', { receiver, content });
   assert.equal(result.sequence, 1);
   assert.equal(inbox.db.prepare('SELECT content FROM messages').get()?.content, content);
-});
-
-test('opening a pre-reply database preserves existing requests and receipts', (t) => {
-  const path = databasePath(t);
-  const initial = connect(t, path);
-  const receiver = initial.spawn('agent', 'echo');
-  const input = { receiver, content: 'check' };
-  const receipt = initial.send('request', input);
-  initial.db.exec('ALTER TABLE deliveries DROP COLUMN reply');
-  initial.db.close();
-  const restored = connect(t, path);
-  assert.deepEqual(restored.send('request', input), receipt);
-  const request = restored.request('request');
-  assert.equal(request?.message.id, receipt.id);
-  assert.equal(request?.status, 'pending');
-  assert.equal(request?.reply, null);
 });
