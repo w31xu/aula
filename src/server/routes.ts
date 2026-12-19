@@ -110,12 +110,17 @@ export function routes(
 ) {
   const { admit, manage, drain } = management(registry);
   const { inspect, change } = lifecycle(registry, runtime);
-  const request = requests(runtime, waiters, (id) => {
-    admit(id);
-    if (registry.agents.get(id).role === 'worker') {
-      throw new HttpError(403, 'Workers only accept requests from their linked bot');
-    }
-  });
+  const request = requests(
+    runtime,
+    waiters,
+    (id) => {
+      admit(id);
+      if (registry.agents.get(id).role === 'worker') {
+        throw new HttpError(403, 'Workers only accept requests from their linked bot');
+      }
+    },
+    (id) => registry.agents.get(id).name,
+  );
   const send = turnRoute(registry, runtime, admit);
   const diagnose = holds(runtime, registry.agents, manage);
   function route(input: HttpRequest) {

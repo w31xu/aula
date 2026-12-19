@@ -36,7 +36,12 @@ for (const MODE of ['held', 'failed', 'stopped']) {
     const bot = runtime.spawn('bot', 'bot');
     const worker = runtime.spawn('worker', 'worker');
     runtime.send('req', { receiver: bot, content: 'input' });
-    const route = requests(runtime, waiters, () => {});
+    const route = requests(
+      runtime,
+      waiters,
+      () => {},
+      () => 'reviewer',
+    );
     const command = {
       method: 'GET',
       url: new URL('http://localhost/requests/req?wait'),
@@ -47,6 +52,7 @@ for (const MODE of ['held', 'failed', 'stopped']) {
     const result = await pending;
     assert.ok('blocker' in result);
     assert.equal(result.blocker, worker.id);
+    assert.equal(result.blockerName, 'reviewer');
     assert.equal(result.head.id, runtime.inspect(worker.id).head?.id);
     command.url.search = '';
     assert.deepEqual(route(command), result);
@@ -62,3 +68,173 @@ for (const MODE of ['held', 'failed', 'stopped']) {
     }
   });
 }
+
+test('a draining turn still owns the reply while later inputs are blocked', async (t) => {
+  const waiters = createWaiters();
+  const live = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const runtime = createRuntime({
+    database: join(installation(t).paths.home, 'test.db'),
+    onChange: waiters.notify,
+    behaviors: {
+      bot: () => async () => {
+        live.resolve();
+        await release.promise;
+        return { type: 'reply', content: 'done' };
+      },
+    },
+  });
+  t.after(() => {
+    release.resolve();
+    return runtime.shutdown();
+  });
+  const receiver = runtime.spawn('b', 'bot');
+  const route = requests(
+    runtime,
+    waiters,
+    () => {},
+    () => 'alice',
+  );
+  const read = (path: string) =>
+    route({
+      method: 'GET',
+      url: new URL(`http://localhost/requests/${path}`),
+      signal: new AbortController().signal,
+      body: {},
+    });
+  runtime.send('first', { receiver, content: 'one' });
+  runtime.send('next', { receiver, content: 'two' });
+  await live.promise;
+  const waiting = read('first?wait');
+  const stopped = runtime.stop(receiver.id);
+  const active = await read('first');
+  assert.ok('status' in active);
+  assert.equal(active.status, 'running');
+  const next = await read('next');
+  assert.ok('blocker' in next);
+  assert.equal(next.blockerName, 'alice');
+  release.resolve();
+  await stopped;
+  const answer = await waiting;
+  assert.ok('reply' in answer);
+  assert.equal(answer.reply, 'done');
+});
+
+test('an executing sibling takes priority over a queued request', async (t) => {
+  const live = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const runtime = createRuntime({
+    database: join(installation(t).paths.home, 'test.db'),
+    concurrency: 3,
+    behaviors: {
+      busy: () => async () => {
+        await release.promise;
+      },
+      free: () => async () => {
+        live.resolve();
+        await release.promise;
+      },
+      bot: () => async (m, ctx) => {
+        if (m.outcome) {
+          return;
+        }
+        ctx.request('one', { receiver: busy, content: 'queued' });
+        ctx.request('two', { receiver: free, content: 'running' });
+        return { type: 'defer' };
+      },
+    },
+  });
+  t.after(() => {
+    release.resolve();
+    return runtime.shutdown();
+  });
+  const busy = runtime.spawn('busy', 'busy');
+  const free = runtime.spawn('free', 'free');
+  const bot = runtime.spawn('bot', 'bot');
+  runtime.send('prior', { receiver: busy, content: 'prior' });
+  runtime.send('req', { receiver: bot, content: 'root' });
+  await live.promise;
+  const read = requests(
+    runtime,
+    createWaiters(),
+    () => {},
+    () => 'alice',
+  );
+  const result = await read({
+    method: 'GET',
+    url: new URL('http://localhost/requests/req'),
+    signal: new AbortController().signal,
+    body: {},
+  });
+  assert.ok('status' in result);
+  assert.equal(result.status, 'running');
+});
+
+test('stopping a coordinator blocks its result only after downstream work finishes', {
+  timeout: 3000,
+}, async (t) => {
+  const waiters = createWaiters();
+  const live = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let reviews = 0;
+  const runtime = createRuntime({
+    database: join(installation(t).paths.home, 'test.db'),
+    concurrency: 1,
+    onChange: waiters.notify,
+    behaviors: {
+      bot: () => async (message, ctx) => {
+        if (message.outcome) {
+          return { type: 'reply', content: message.content };
+        }
+        const receiver = ctx.self.id === alice.id ? bob : reviewer;
+        ctx.request('ask', { receiver, content: 'review' });
+        return { type: 'defer' };
+      },
+      worker: () => async () => {
+        reviews++;
+        live.resolve();
+        await release.promise;
+        return { type: 'reply', content: 'reviewed' };
+      },
+    },
+  });
+  t.after(() => {
+    release.resolve();
+    return runtime.shutdown();
+  });
+  const alice = runtime.spawn('alice', 'bot');
+  const bob = runtime.spawn('bob', 'bot');
+  const reviewer = runtime.spawn('reviewer', 'worker');
+  const route = requests(
+    runtime,
+    waiters,
+    () => {},
+    (id) => (id === bob.id ? 'bob' : 'other'),
+  );
+  const read = (query = '') =>
+    route({
+      method: 'GET',
+      url: new URL(`http://localhost/requests/req${query}`),
+      signal: new AbortController().signal,
+      body: {},
+    });
+  runtime.send('req', { receiver: alice, content: 'review' });
+  await live.promise;
+  const waiting = read('?wait');
+  await runtime.stop(bob.id);
+  const active = await read();
+  assert.ok('status' in active);
+  assert.equal(active.status, 'running');
+  release.resolve();
+  const blocked = await waiting;
+  assert.ok('blockerName' in blocked);
+  assert.equal(blocked.blockerName, 'bob');
+  assert.equal(blocked.reason, 'stopped');
+  assert.equal(blocked.head.status, 'pending');
+  assert.deepEqual(await read(), blocked);
+  runtime.start(bob.id);
+  const answer = await read('?wait');
+  assert.ok('reply' in answer);
+  assert.equal(answer.reply, 'reviewed');
+  assert.equal(reviews, 1);
+});

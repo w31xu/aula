@@ -49,16 +49,16 @@ export async function send({ values, args }: Args) {
     process.stdout.write(`${output}\n`);
     return;
   }
-  await display(values, requestId, name);
+  await display(values, requestId);
 }
-async function display(values: Args['values'], requestId: string, name: string) {
+async function display(values: Args['values'], requestId: string) {
   const { home } = values;
   const result = await waitForResult(home, requestId);
   if (values.json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
   if (result.status !== 'completed') {
-    throw new ClientError(diagnostic(home, result, name));
+    throw new ClientError(diagnostic(home, result));
   }
   if (!values.json && result.reply !== null) {
     process.stdout.write(`${result.reply}\n`);
@@ -90,7 +90,7 @@ async function waitForResult(home: string | undefined, requestId: string) {
   }
 }
 
-function diagnostic(home: string | undefined, result: RequestResult, name: string) {
+function diagnostic(home: string | undefined, result: RequestResult) {
   if (result.status === 'discarded') {
     return 'Request accepted, then discarded.';
   }
@@ -103,13 +103,13 @@ function diagnostic(home: string | undefined, result: RequestResult, name: strin
       ? 'Your message is waiting for recovery.'
       : `Your message is queued behind ${head.id}.`;
   if (result.blocker !== result.message.receiver.id) {
-    queued = `Waiting on agent ${result.blocker} at ${head.id}.`;
+    queued = `Waiting on agent ${JSON.stringify(result.blockerName)} at ${head.id}.`;
   }
   return [
     `Request accepted. Agent is blocked (${reason}).`,
     `${queued} Do not resend.`,
     guidance(home, reason, head, {
-      ...(result.blocker === result.message.receiver.id ? { name } : {}),
+      name: result.blockerName,
       requestId: result.requestId,
     }),
   ].join('\n');

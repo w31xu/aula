@@ -214,6 +214,17 @@ test('restarting with reduced permissions revokes delegation on the same bot ses
   await stop();
 });
 
+test('a downstream failure identifies the agent by name for send and show', async (t) => {
+  const f = await setup(t);
+  const response = f.cli('send', 'alice', 'blocked probe', '--id', 'blocked');
+  assert.equal(response.status, 1);
+  assert.match(response.stderr, /Waiting on agent "bob"/);
+  const shown = JSON.parse(f.cli('--json', 'show', 'blocked').stdout);
+  assert.equal(shown.blockerName, 'bob');
+  assert.equal(shown.blocker, f.bob.id);
+  await f.stop();
+});
+
 test('a downgrade permits waiting for a sibling but prevents further delegation', async (t) => {
   const f = await setup(t);
   assert.equal(f.cli('send', 'alice', 'fanout', '--id', 'fan', '--detach').status, 0);

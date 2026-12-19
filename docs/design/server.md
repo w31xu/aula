@@ -151,14 +151,18 @@ read. Store no separate request state.
 | `completed` | The delivery committed with a reply or no output. |
 | `discarded` | An operator discarded the input. |
 | `running` | A live turn owns this input or a dependency. |
-| `blocked` | A held head or disabled actor prevents progress. |
-| `pending` | The input is waiting its turn. |
+| `blocked` | No branch can proceed because of a held head or disabled actor. |
+| `pending` | The input or a dependency is queued and can proceed. |
 
 Use one `GET /requests/:id?wait` to wait for a terminal or blocked state.
-Follow deferred inputs to the work they depend on. Report the blocking
-actor ID and head when no branch can proceed. Disconnecting cancels only
-the wait. Both reads use the same durable state. Report discarded or blocked work as
-an error. Include the blocking head and reason when known.
+Follow each deferred input to its outstanding requests or queued results.
+Stopping a coordinator leaves downstream work free to run. Once a result
+queues at the stopped coordinator, that branch is blocked. A turn draining
+during `stop` still owns its input until it settles. A running branch takes
+priority over queued work. When no branch can proceed, report the blocking actor's
+ID and name, the head, and the reason. Both reads use the same durable
+state. Disconnecting cancels only the wait. The CLI reports discarded or
+blocked work as an error.
 
 ## Recovering held work
 

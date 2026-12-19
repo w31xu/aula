@@ -41,6 +41,7 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.ok(f.cli('doctor', 'held', '--all').stdout.includes(command));
   const shown = f.cli('show', 'busy').stdout;
   assert.ok(shown.includes(command));
+  assert.match(shown, /inspect -- review/);
   assert.doesNotMatch(shown, /inspect NAME|show -- busy/);
   const queued = f.cli('send', 'review', 'hello', '--id', 'later', '--json');
   assert.equal(queued.status, 1);

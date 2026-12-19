@@ -134,11 +134,7 @@ export function openStorage(
     const mailboxCapacity = options.mailboxCapacity ?? 100;
     const maxContentBytes = options.maxContentBytes ?? 65536;
     const limits = { mailboxCapacity, maxContentBytes, behaviorKeys: keys };
-    const inbox = createInbox(db, {
-      onSend: hooks.wake,
-      isDraining,
-      ...limits,
-    });
+    const inbox = createInbox(db, { onSend: hooks.wake, isDraining, ...limits });
     const actors = createActors(db, keys, isDraining);
     const deliveries = createDeliveries(db);
     const deliver = createFinalDelivery(db, mailboxCapacity);
@@ -147,10 +143,13 @@ export function openStorage(
     return {
       maxContentBytes,
       all: guard(recovery.all),
-      request: guard(inbox.request),
-      hasRequest: guard(inbox.hasRequest),
-      dependencies: guard(inbox.dependencies),
-      recent: guard(inbox.recent, actor),
+      queries: {
+        request: guard(inbox.request),
+        hasRequest: guard(inbox.hasRequest),
+        dependencies: guard(inbox.dependencies),
+        recent: guard(inbox.recent, actor),
+        mailbox: guard(recovery.mailbox, actor),
+      },
       detail: guard(recovery.detail, actor),
       listUnresolved: guard(recovery.listUnresolved),
       resolve: guard(resolve, ({ id }) => [undefined, id]),

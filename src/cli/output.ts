@@ -139,7 +139,7 @@ export function formatResult(args: Args, data: Result) {
     return formatRows(data, args);
   }
   if ('head' in data) {
-    return `${details(data)}\n\n${guidance(args.values.home, data.reason, data.head)}`;
+    return `${details(data)}\n\n${guidance(args.values.home, data.reason, data.head, { name: data.blockerName })}`;
   }
   return details(data);
 }

@@ -224,10 +224,7 @@ export function createRuntime(options: RuntimeOptions) {
     guardStorage: storage.guard,
     failStorage: storage.fail,
     inspect: createInspector(storage),
-    request: storage.request,
-    hasRequest: storage.hasRequest,
-    dependencies: storage.dependencies,
-    recent: storage.recent,
+    ...storage.queries,
     listUnresolved: storage.listUnresolved,
     resolve(id: string, revision: number, decision: Decision) {
       return storage.resolve({ id, revision, decision });

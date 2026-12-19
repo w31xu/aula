@@ -17,15 +17,13 @@ export function guidance(
   home: string | undefined,
   reason: string | undefined,
   head: Pick<Head, 'id' | 'revision' | 'attempt'>,
-  { name, requestId }: { name?: string; requestId?: string } = {},
+  { name, requestId }: { name: string; requestId?: string },
 ) {
   if (reason === 'session_in_use') {
     const steps = [
       'Another client held the backend session on the last attempt. No prompt was sent on that attempt.',
     ];
-    if (name !== undefined) {
-      steps.push(`Check the backend session ID: ${cli(home)} inspect -- ${quote(name)}`);
-    }
+    steps.push(`Check the backend session ID: ${cli(home)} inspect -- ${quote(name)}`);
     if (head.attempt > 1) {
       steps.push('Review earlier attempts for external effects before retrying.');
     }
@@ -39,7 +37,7 @@ export function guidance(
     return steps.join('\n');
   }
   if (reason === 'stopped' || reason === 'factory_failure') {
-    return 'Check the agent with inspect before starting it.';
+    return `Check the agent before starting it: ${cli(home)} inspect -- ${quote(name)}`;
   }
   return `Review the held message and any external effects before choosing a decision:\n  ${cli(home)} doctor held --all`;
 }

@@ -98,7 +98,7 @@ export function serve(
       res.end(JSON.stringify(result));
     } catch (error) {
       try {
-        if (!req.aborted) {
+        if (!req.aborted && !res.destroyed && !res.writableEnded) {
           const problem = failure(error);
           res.writeHead(problem.status).end(JSON.stringify({ error: problem.message }));
         }

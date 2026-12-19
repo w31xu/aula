@@ -31,17 +31,13 @@ function summary(db: DatabaseSync) {
     }));
 }
 
-function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean) {
+function mailbox(db: DatabaseSync, id: string, isRunning: boolean) {
   const actor = db.prepare('SELECT * FROM actors WHERE id=?').get(id);
   if (!actor) {
     throw new Error('Unknown actor');
   }
   const head = db.prepare(`${HEADS} AND actor_id=?`).get(id);
   const reason = head?.rejection_reason == null ? null : String(head.rejection_reason);
-  const counts = db
-    .prepare(`SELECT count(*) FILTER (WHERE outcome IS NULL) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
-    FROM deliveries JOIN messages ON id=message_id WHERE actor_id=? AND status NOT IN ('completed','discarded','deferred')`)
-    .get(id);
   return {
     id,
     behaviorKey: String(actor.behavior_key),
@@ -54,6 +50,17 @@ function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean)
       revision: Number(head.revision),
       attempt: Number(head.attempt),
     },
+  };
+}
+
+function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean) {
+  const state = mailbox(db, id, isRunning);
+  const counts = db
+    .prepare(`SELECT count(*) FILTER (WHERE outcome IS NULL) AS occupancy, count(*) FILTER (WHERE status='pending') AS pending
+    FROM deliveries JOIN messages ON id=message_id WHERE actor_id=? AND status NOT IN ('completed','discarded','deferred')`)
+    .get(id);
+  return {
+    ...state,
     pending: Number(counts?.pending),
     occupancy: Number(counts?.occupancy),
     outstanding: outstanding(db, id),
@@ -183,6 +190,7 @@ function readResolution(db: DatabaseSync, id: string) {
 export function createRecovery(db: DatabaseSync, limit: number, hooks: Hooks) {
   return {
     all: () => summary(db),
+    mailbox: (id: string) => mailbox(db, id, hooks.isRunning(id)),
     detail: (id: string) => detail(db, id, limit, hooks.isRunning(id)),
     listUnresolved: () => unresolved(db, hooks),
     resolve: (request: Resolution) => resolve(db, limit, hooks, request),

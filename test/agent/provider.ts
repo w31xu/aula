@@ -107,6 +107,9 @@ function delegate(content: string) {
 }
 
 async function collaboration() {
+  if (prompt === 'blocked probe') {
+    return delegate('exit');
+  }
   if (prompt === 'fanout') {
     delegate('hello');
     delegate('silent');
