@@ -42,7 +42,7 @@ export function holds(
     return manage(head.message.receiver.id, async () => {
       const result = runtime.resolve(id, revision, selected);
       if (result.status === 'prepared') {
-        throw new HttpError(409, 'Output still held. Refresh doctor held.');
+        throw new HttpError(409, 'Output still held.');
       }
       return result;
     });

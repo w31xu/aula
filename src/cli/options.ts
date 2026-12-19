@@ -41,7 +41,7 @@ const COMMANDS = new Map<string, Command>([
   [
     'doctor held',
     {
-      help: '--all | --agent NAME\n\nShow held messages and available decisions.',
+      help: '--all | --agent NAME\n\nShow held messages and a command for each available decision.',
       options: ['all', 'agent'],
     },
   ],

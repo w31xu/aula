@@ -8,7 +8,7 @@ import type {
   RequestResult,
   Resolution,
 } from '../protocol.ts';
-import { blockedGuidance, guidance } from './guidance.ts';
+import { blockedGuidance, heldGuidance } from './guidance.ts';
 import type { Args } from './options.ts';
 
 type Rows = ListedAgent[] | RecentRequest[] | HeldMessage[];
@@ -98,17 +98,25 @@ function configs({ paths, values, sources }: ReturnType<typeof loadConfig>) {
 }
 
 function held(row: HeldMessage, home?: string) {
-  const text = details(row);
-  if (row.reason !== 'session_in_use') {
-    return text;
-  }
-  const hint = guidance(
-    home,
-    row.reason,
-    { id: row.message.id, revision: row.revision, attempt: row.attempt },
-    row.agent.name,
-  );
-  return `${text}\n${hint}`;
+  const { agent, reason, status, attempt, revision, message, operations, output } = row;
+  const { id, receiver: _, ...input } = message;
+  return [
+    summary({
+      agent: agent.name,
+      status: 'held',
+      stage: status,
+      reason,
+      attempt,
+      revision,
+      messageId: id,
+    }),
+    details({
+      input,
+      ...(operations.length > 0 ? { operations } : {}),
+      ...(output ? { output } : {}),
+    }),
+    heldGuidance(home, row),
+  ].join('\n');
 }
 
 function agentTable(agents: ListedAgent[]) {
@@ -236,6 +244,13 @@ export function formatResult(args: Args, data: Result) {
   }
   if ('sessionId' in data) {
     return agentDetails(data);
+  }
+  if ('revision' in data) {
+    const { id, status, revision, reason } = data;
+    const text = summary({ messageId: id, status, revision, reason });
+    return status === 'pending'
+      ? `${text}\nRetry queued. A stopped agent must be started separately.`
+      : text;
   }
   return details(data);
 }

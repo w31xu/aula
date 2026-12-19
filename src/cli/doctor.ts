@@ -1,5 +1,6 @@
 import type { HeldMessage, Resolution } from '../protocol.ts';
-import { call, identify } from './client.ts';
+import { ClientError, call, identify, RequestRejectedError } from './client.ts';
+import { DECISIONS, refreshHolds } from './guidance.ts';
 import { type Args, UsageError } from './options.ts';
 
 export async function doctor({ command, values, args }: Args) {
@@ -19,11 +20,31 @@ export async function doctor({ command, values, args }: Args) {
     args.length !== 2 ||
     !id ||
     !decision ||
-    !['discard', 'retry', 'complete', 'reapply'].includes(decision) ||
+    !Object.hasOwn(DECISIONS, decision) ||
     !Number.isSafeInteger(revision) ||
     revision < 1
   ) {
     throw new UsageError(command);
   }
-  return call<Resolution>(home, `/holds/${encodeURIComponent(id)}`, 'POST', { revision, decision });
+  return resolveHeld(home, id, decision, revision);
+}
+
+async function resolveHeld(
+  home: string | undefined,
+  id: string,
+  decision: string,
+  revision: number,
+) {
+  try {
+    return await call<Resolution>(home, `/holds/${encodeURIComponent(id)}`, 'POST', {
+      revision,
+      decision,
+    });
+  } catch (cause) {
+    const message =
+      cause instanceof RequestRejectedError
+        ? cause.message
+        : 'Decision outcome unknown. Do not repeat the decision.';
+    throw new ClientError(`${message}\n${refreshHolds(home)}`, { cause });
+  }
 }

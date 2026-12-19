@@ -253,6 +253,11 @@ aula doctor resolve 972b4b19-099b-4724-9e0d-01cd207398b0 retry --revision 3
 Use `doctor held --all` for all agents. Read `listUnresolved()` to show the
 agent, message ID, revision, attempt, state, reason, input, committed
 operations, saved output, and valid decisions. Live turns are excluded.
+In text output, show `Status held` and the delivery stage (`processing` or
+`prepared`). JSON retains the delivery stage in `status`. Explain each available
+decision and print its command with the observed message ID, revision and
+installation. The operator chooses one after checking external effects.
+Keep the full records in JSON.
 
 `session_in_use` means Codex reported another writer on both resume calls
 during the last delivery attempt. Aula sent no prompt on that attempt.
@@ -278,9 +283,11 @@ pass the held message ID and observed revision to
 success without a reply. Use `complete` only when no reply is required.
 Only prepared actor-to-actor sends can be reapplied.
 
-Read back the outcome before reporting success. Refresh `doctor held` after
-a conflict or disconnect. Never repeat a decision automatically or
-implicitly start a stopped agent.
+Read back the message state before reporting success. A queued retry does not confirm
+that the request finished. On rejection, show the reason. If the response
+is lost, report an unknown outcome. In either case, suggest refreshing
+`doctor held --all` in the same installation. Never repeat a decision
+automatically or implicitly start a stopped agent.
 
 ## Persistence and recovery
 

@@ -23,7 +23,22 @@ test('doctor resolves the observed head once without starting stopped agents', a
   const { id } = head.message;
   assert.equal(JSON.parse(f.cli('--json', 'show', 'later').stdout).head.id, id);
   assert.deepEqual(JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout), [head]);
-  assert.equal(resolve(id, head.revision, 'reapply').status, 1);
+  const text = f.cli('doctor', 'held', '--agent', 'review').stdout;
+  assert.match(text, /^Agent +review\nStatus +held\nStage +processing\nReason +handler_failure/u);
+  assert.match(text, /external effects/u);
+  assert.match(text, /success without a reply/u);
+  for (const decision of head.decisions) {
+    assert.ok(
+      text.includes(
+        `aula --home=${f.paths.home} doctor resolve ${id} ${decision} --revision ${head.revision}`,
+      ),
+    );
+  }
+  assert.doesNotMatch(text, /reapply/u);
+  const invalid = resolve(id, head.revision, 'reapply');
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Invalid decision/u);
+  assert.ok(invalid.stderr.includes(`aula --home=${f.paths.home} doctor held --all`));
   assert.equal(resolve(id, head.revision + 1, 'discard').status, 1);
   assert.equal(f.cli('stop', 'review').status, 0);
   const result = resolve(id, head.revision, 'retry');
@@ -35,7 +50,12 @@ test('doctor resolves the observed head once without starting stopped agents', a
   assert.equal(f.cli('send', 'review', 'exit', '--id', 'broken').status, 1);
   const [again] = held();
   assert.equal(again.attempt, 2);
-  assert.equal(resolve(id, head.revision, 'complete').status, 1);
+  const stale = resolve(id, head.revision, 'complete');
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, '');
+  assert.match(stale.stderr, /not held at this revision/u);
+  assert.match(stale.stderr, /doctor held --all/u);
+  assert.doesNotMatch(stale.stderr, /outcome unknown/u);
   await dropResponse(f.paths.socket, `/holds/${id}`, {
     decision: 'complete',
     revision: again.revision,
@@ -100,7 +120,13 @@ test('the CLI never repeats a decision after a lost response', async (t) => {
     ],
     { timeout: 3000 },
   );
-  const [code] = await once(child, 'exit');
+  let diagnostics = '';
+  child.stderr.on('data', (chunk) => {
+    diagnostics += chunk;
+  });
+  const [code] = await once(child, 'close');
+  assert.match(diagnostics, /outcome unknown/i);
+  assert.ok(diagnostics.includes(`aula --home=${paths.home} doctor held --all`));
   assert.equal(code, 1);
   assert.deepEqual(seen, ['POST /holds/message']);
 });
@@ -120,9 +146,28 @@ test('reapply reports a remaining refusal and delivers once after recovery', asy
   const held = () => JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout)[0];
   const head = held();
   assert.deepEqual(head.decisions, ['reapply', 'discard']);
+  const report = f.cli('doctor', 'held', '--all').stdout;
+  assert.match(report, /Status +held\nStage +prepared/u);
+  assert.equal(head.status, 'prepared');
+  assert.match(report, /Output[\s\S]*silent/u);
+  assert.ok(
+    report.includes(`doctor resolve ${head.message.id} reapply --revision ${head.revision}`),
+  );
+  assert.doesNotMatch(report, / (retry|complete) --revision/u);
   const apply = (revision: number) =>
     call(f.paths.home, `/holds/${head.message.id}`, 'POST', { revision, decision: 'reapply' });
-  await assert.rejects(apply(head.revision), /still held/);
+  const refused = f.cli(
+    'doctor',
+    'resolve',
+    head.message.id,
+    'reapply',
+    '--revision',
+    String(head.revision),
+  );
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /still held/u);
+  assert.ok(refused.stderr.includes(`aula --home=${f.paths.home} doctor held --all`));
+  assert.equal(refused.stderr.match(/doctor held/gu)?.length, 1);
   const next = held();
   assert.ok(next.revision > head.revision);
   assert.equal(f.cli('start', 'review').status, 0);
@@ -168,10 +213,9 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   unlinkSync(writer);
   const next = show().head;
   assert.equal(next.attempt, 2);
-  assert.equal(
-    f.cli('doctor', 'resolve', next.id, 'retry', '--revision', String(next.revision)).status,
-    0,
-  );
+  const retry = f.cli('doctor', 'resolve', next.id, 'retry', '--revision', String(next.revision));
+  assert.equal(retry.status, 0);
+  assert.match(retry.stdout, /Status +pending[\s\S]*Retry queued/u);
   assert.equal(send().stdout, 'OK\n');
   assert.deepEqual(
     events().filter((x) => x.startsWith('thread/')),
