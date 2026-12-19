@@ -152,7 +152,6 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
   await f.stop();
   assert.match(f.stop.logs(), /session_in_use/);
   assert.doesNotMatch(result.stderr + f.stop.logs(), /thread-a|active writer/);
-  unlinkSync(writer);
   const stop = await f.start();
   const [head] = JSON.parse(f.cli('--json', 'doctor', 'held', '--all').stdout);
   assert.equal(head.reason, 'session_in_use');
@@ -165,10 +164,18 @@ test('a busy Codex thread is diagnosed before submission and resumes only on ret
       .status,
     0,
   );
+  assert.match(send().stderr, /Review earlier attempts/);
+  unlinkSync(writer);
+  const next = show().head;
+  assert.equal(next.attempt, 2);
+  assert.equal(
+    f.cli('doctor', 'resolve', next.id, 'retry', '--revision', String(next.revision)).status,
+    0,
+  );
   assert.equal(send().stdout, 'OK\n');
   assert.deepEqual(
     events().filter((x) => x.startsWith('thread/')),
-    ['thread/start', 'thread/resume', 'thread/resume'],
+    ['thread/start', 'thread/resume', 'thread/resume', 'thread/resume'],
   );
   assert.equal(events().filter((x) => x === 'turn/start').length, 2);
   writeFileSync(writer, 'thread private-detail already has an active writer');

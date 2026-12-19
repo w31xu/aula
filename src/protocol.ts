@@ -12,7 +12,7 @@ export type AgentSummary = {
 };
 export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
-  ReturnType<typeof resolveAgentConfig> & { sessionId: string };
+  ReturnType<typeof resolveAgentConfig> & { sessionId: string; backendSessionId?: string };
 export type Head = NonNullable<ReturnType<Runtime['inspect']>['head']>;
 export type RequestState =
   | { status: 'pending' | 'running' | 'completed' | 'discarded' }

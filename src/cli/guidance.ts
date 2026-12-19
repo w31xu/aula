@@ -16,10 +16,27 @@ export function checkRequest(id: string, home?: string) {
 export function guidance(
   home: string | undefined,
   reason: string | undefined,
-  head?: Pick<Head, 'id' | 'revision'>,
+  head: Pick<Head, 'id' | 'revision' | 'attempt'>,
+  { name, requestId }: { name?: string; requestId?: string } = {},
 ) {
-  if (reason === 'session_in_use' && head) {
-    return `Close the other client using this session, then run:\n  ${cli(home)} doctor resolve ${quote(head.id)} retry --revision ${head.revision}`;
+  if (reason === 'session_in_use') {
+    const steps = [
+      'Another client held the backend session on the last attempt. No prompt was sent on that attempt.',
+    ];
+    if (name !== undefined) {
+      steps.push(`Check the backend session ID: ${cli(home)} inspect -- ${quote(name)}`);
+    }
+    if (head.attempt > 1) {
+      steps.push('Review earlier attempts for external effects before retrying.');
+    }
+    steps.push(
+      'Close any remaining writer, then retry the held message without resending:',
+      `  ${cli(home)} doctor resolve ${quote(head.id)} retry --revision ${head.revision}`,
+    );
+    if (requestId !== undefined) {
+      steps.push(`Check the original request: ${cli(home)} show -- ${quote(requestId)}`);
+    }
+    return steps.join('\n');
   }
   if (reason === 'stopped' || reason === 'factory_failure') {
     return 'Check the agent with inspect before starting it.';
@@ -34,9 +51,9 @@ export function resetGuidance(
   sessionId: string,
 ) {
   return [
-    `Reset outcome unknown. Original agent ID: ${id}. Original session ID: ${sessionId}.`,
+    `Reset outcome unknown. Original agent ID: ${id}. Original Aula session ID: ${sessionId}.`,
     `Do not repeat reset. Check the agent ID and session with: ${cli(home)} inspect -- ${quote(name)}`,
-    'For the same agent, a changed session ID confirms replacement.',
+    'For the same agent, a changed Aula session ID confirms replacement.',
     'Use start only if the agent is stopped.',
   ].join('\n');
 }

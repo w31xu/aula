@@ -2,7 +2,7 @@ import type { createRuntime } from '../actor/runtime.ts';
 import type { AgentDetails, AgentSummary, RemovedAgent } from '../protocol.ts';
 import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
-import type { createRegistry } from './registry.ts';
+import { type createRegistry, sessionDetails } from './registry.ts';
 import { requests } from './requests.ts';
 
 type Registry = ReturnType<typeof createRegistry>;
@@ -34,7 +34,8 @@ function lifecycle(registry: Registry, runtime: Runtime) {
   function inspect(id: string): AgentDetails {
     const agent = agents.get(id);
     const { status, reason } = runtime.inspect(id);
-    return { ...agent, status, reason, sessionId: bindings.read(id).sessionId };
+    const { sessionId, reference } = bindings.read(id);
+    return { ...agent, status, reason, ...sessionDetails(agent.backend, sessionId, reference) };
   }
   async function reset(id: string, session: string) {
     if (bindings.read(id).sessionId !== session) {

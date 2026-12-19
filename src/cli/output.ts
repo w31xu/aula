@@ -42,8 +42,21 @@ function table(rows: string[][]) {
 }
 
 function label(key: string) {
+  if (key === 'sessionId') {
+    return 'Aula Session ID';
+  }
   const name = key.replace(/([A-Z])/gu, ' $1').replace(/\bid$/iu, 'ID');
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function formatField(key: string, value: unknown) {
+  if (key === 'createdAt') {
+    return new Date(Number(value)).toISOString();
+  }
+  if (key === 'reason' && value === 'session_in_use') {
+    return 'session_in_use (last attempt)';
+  }
+  return cell(value);
 }
 
 function details(row: object): string {
@@ -52,8 +65,7 @@ function details(row: object): string {
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
         return `${label(key)}\n  ${details(value).replaceAll('\n', '\n  ')}`;
       }
-      const shown = key === 'createdAt' ? new Date(Number(value)).toISOString() : cell(value);
-      return `${label(key).padEnd(14)}  ${shown}`;
+      return `${label(key).padEnd(15)}  ${formatField(key, value)}`;
     })
     .join('\n');
 }
@@ -82,7 +94,12 @@ function held(row: HeldMessage, home?: string) {
   if (row.reason !== 'session_in_use') {
     return text;
   }
-  const hint = guidance(home, row.reason, { id: row.message.id, revision: row.revision });
+  const hint = guidance(
+    home,
+    row.reason,
+    { id: row.message.id, revision: row.revision, attempt: row.attempt },
+    { name: row.agent.name },
+  );
   return `${text}\n${hint}`;
 }
 
@@ -96,7 +113,12 @@ function formatRows(rows: Rows, { command, values }: Args) {
     } else if ('requestId' in row) {
       requests.push([cell(row.requestId), new Date(row.createdAt).toISOString(), row.status]);
     } else {
-      agents.push([row.name, row.backend, row.status, row.reason].map(cell));
+      agents.push([
+        cell(row.name),
+        cell(row.backend),
+        cell(row.status),
+        formatField('reason', row.reason),
+      ]);
     }
   }
   if (command === 'doctor held') {

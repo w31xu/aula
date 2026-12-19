@@ -75,41 +75,39 @@ restart. For an actor sender, the runtime sends a correlated message.
 A refused internal reply can be reapplied without repeating the turn.
 
 An exception, invalid result, or crash before the result commits can
-leave a processing input held for review. Reconcile external effects
-using `message.id` before retrying.
+leave a processing input held for review. Use `message.id` to find the delivery.
+Check provider history and external effects before retrying.
 
 ## Managing conversations
 
-The host passes an open, file-backed SQLite connection to `createBindings(db)`.
-The binding store manages only its own table. The host owns the connection
-and closes it after all users finish, including when initialization fails.
+Aula owns the agent, its mailbox, and the binding to a conversation.
+The provider stores conversation history and controls access to it.
+The host owns the SQLite connection. The binding store uses that connection
+to keep one current binding per agent.
 
-For a stateful backend, provision a durable record for each new agent
-before accepting work. Only a record marked as new permits initial
-creation. The backend saves the provider's conversation ID before sending
-the first prompt. The ID alone cannot
-prove that the prompt ran or that the provider saved any history.
+| Field | Meaning | When it changes |
+| --- | --- | --- |
+| `agentId` | Permanent actor ID | A new agent gets a new ID, even if it reuses a name. |
+| `sessionId` | Local ID of the current Aula session | Provisioning and reset generate a fresh ID. |
+| `reference` | Internal value the adapter uses to restore the conversation | The adapter sets it on first use. Reset clears it. |
 
-All clients of one installation share the same authority and conversation
-history. Fail explicitly if the record is missing or
-the conversation cannot be safely restored. Never fall back to the most
-recent conversation in the workspace.
+Provision the binding before accepting work. Only a binding with a null
+reference permits creation. Save the reference against the same agent and
+session before sending the first prompt. A stale turn cannot overwrite a
+new binding. Fail if the record is missing or restoration fails. Never
+substitute another conversation from the workspace.
 
-The host serializes session replacement with other lifecycle operations.
-The binding store's `replaceSession(runtime, id)` performs these steps.
+The host serializes [reset](server.md#resetting-a-conversation) with other
+management operations. The binding store's `replaceSession(runtime, id)`
+stops the actor and waits for the active turn. It accepts an empty mailbox
+or a pending head with zero attempts. Otherwise the actor stays stopped
+with its original binding so recovery uses the same conversation.
 
-1. Await `runtime.stop(id)`. Proceed only if `runtime.inspect(id)` reports
-   a stopped actor and either an empty mailbox or a pending head with zero
-   attempts. This keeps retries in their original conversation.
-2. Persist a fresh local binding with no provider reference. If the outcome
-   is uncertain, keep the actor stopped and check the stored session ID
-   before retrying.
-3. Call `runtime.start(id)` once the new binding is confirmed. Queued
-   messages now run in the fresh conversation.
-
-A fresh conversation starts without prior dialogue or derived summaries.
-The agent keeps its identity, mailbox, and workspace files. Switching
-sessions leaves stored history and previous external effects intact.
+Persist and confirm the fresh binding before restarting the actor. If the
+write outcome is uncertain, leave the actor stopped and read back the
+session ID before retrying. Reset preserves the agent, pending inputs,
+workspace files, and prior effects. It leaves the old provider history
+intact and defers conversation creation until the next turn.
 
 ## CLI backends
 
@@ -131,12 +129,28 @@ or premature exit. Always close the child and await exit before settling
 
 ### Codex
 
-Use [Codex App Server](https://developers.openai.com/codex/app-server/)
-with developer instructions. Initialize the client, then call
-`thread/start` or `thread/resume` with the saved thread ID. A new thread
-may have no resumable history until its first turn runs. Match events to
-the thread and turn returned by `turn/start`, check `turn/completed`, and
-use both IDs for `turn/interrupt`.
+The binding reference is a Codex thread ID. For each turn the adapter starts a
+[Codex App Server](https://developers.openai.com/codex/app-server/) process
+and applies the agent's workspace, model, permissions, and instructions.
+Call `thread/start` for a new binding or `thread/resume` for the exact
+saved ID. A saved ID alone cannot prove that the first prompt ran or
+that Codex has history to resume.
+
+Codex arbitrates writes to the thread. Aula keeps the binding between
+turns without reserving a writer. Another client can continue the same
+thread during that interval. Its saved turns can affect the next resume.
+Continuing a fork leaves Aula bound to the original thread.
+
+Report `session_in_use` only when `thread/resume` returns the known
+active-writer error code and exact message for this thread. Treat other
+resume errors as ordinary failures. Never take over a writer or switch threads.
+
+Submit one `turn/start`. Accept only events matching the returned turn ID
+and bound thread ID. Check `turn/completed` and use both IDs for
+`turn/interrupt`. External turns never acknowledge Aula messages or
+supply their replies. A crash after submission can leave a completed
+Codex turn and an unresolved Aula delivery. Review effects before
+[retrying the input](server.md#recovering-held-work).
 
 ### Pi
 

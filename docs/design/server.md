@@ -48,13 +48,27 @@ A new command using a reused name selects the new agent.
 | `list --all` | Show names, backends, actor states, and failure reasons. |
 | `inspect NAME` | Show the actor ID, saved definition, session ID, state, and failure reason. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
-| `start NAME` | Resume a stopped or failed agent with its existing conversation. |
+| `start NAME` | Enable a stopped or failed agent and schedule eligible work. |
 | `reset NAME` | Start a fresh conversation with the same identity, files, and unattempted inputs. |
 | `remove NAME` | Retire the agent and release its name. Keep history and session bindings. |
 
 Read lifecycle state from the runtime. Serialize management and recovery
 decisions per agent and reject new submissions during a change. Require
 an empty mailbox before retirement.
+
+### Using a Codex thread outside Aula
+
+`aula inspect NAME` reads the [local binding](agent.md#managing-conversations)
+without opening the thread. Agent details include the Aula `sessionId` and
+an optional `backendSessionId`. Only Codex exposes this field. It identifies
+the bound thread, even if the first turn has yet to save any history.
+Inspection cannot tell whether a writer currently holds the thread.
+
+For a planned handoff, wait for `aula stop NAME` to finish. Aula preserves
+queued inputs and rejects new requests while stopped. Continue the same
+thread in Codex, release its writer, then run `aula start NAME`. The next
+eligible turn can use context added outside Aula. External turns never
+complete Aula requests. Starting an agent does not resolve a [held input](#recovering-held-work).
 
 ### Resetting a conversation
 
@@ -68,8 +82,8 @@ the actor or its binding. On a match, follow the
 If the reset response is lost or the server returns HTTP 500, the CLI
 exits with code 1 and reports the original agent and session IDs. It
 does not retry or infer success from a later read. Use `inspect NAME`
-and verify the agent ID before comparing sessions. A different session
-means a replacement occurred. If the agent is stopped, use `start NAME`.
+and verify the agent ID before comparing sessions. A different Aula
+session ID means a replacement occurred. If the agent is stopped, use `start NAME`.
 A protocol retry must keep both original IDs. Running `reset NAME`
 again is a new request and can replace the conversation again.
 
@@ -147,11 +161,17 @@ Use `doctor held --all` for all agents. Read `listUnresolved()` to show the
 agent, message ID, revision, attempt, state, reason, input, committed
 operations, saved output, and valid decisions. Live turns are excluded.
 
-`session_in_use` means Codex refused to resume the thread because another
-writer owns it. Aula did not submit the prompt on this attempt. Close the
-other writer, then use `doctor held` and retry the held message. Sending a
-new request queues another input behind it. A generic `handler_failure`
-does not establish whether the provider received the prompt.
+`session_in_use` means Codex reported another writer on resume
+during the last delivery attempt. Aula sent no prompt on that attempt.
+The reason stays visible after the writer exits because Aula does not poll
+the lock. JSON keeps the raw reason code.
+
+Check earlier attempts for side effects before retrying. Close any remaining
+writer and use the suggested `doctor resolve` command
+with the held head's ID and revision. Check the original request with
+`show REQUEST_ID`. Sending a new request queues another input behind the
+head. A generic `handler_failure` does not establish whether the provider
+received the prompt.
 
 The server requests cancellation after the configured `runtime.handler_timeout_ms`.
 A successful late result still commits. A failure after the deadline leaves
@@ -180,7 +200,7 @@ processes never open the database.
 | --- | --- |
 | Server | Names, immutable definitions, actor IDs, and retirement decisions |
 | Actor runtime | Actors, messages, deliveries with replies, and operation receipts |
-| Agent backends | Session bindings |
+| Agent binding store | Current session IDs and provider references |
 
 ### Creation and retirement
 

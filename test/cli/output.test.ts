@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,12 +39,35 @@ test('send separates blocked, queued and rejected requests and points at the act
   assert.ok(blocked.stderr.includes(f.paths.home));
   assert.match(f.cli('list', '--all').stdout, /session_in_use/);
   assert.ok(f.cli('doctor', 'held', '--all').stdout.includes(command));
-  assert.ok(f.cli('show', 'busy').stdout.includes(command));
+  const shown = f.cli('show', 'busy').stdout;
+  assert.ok(shown.includes(command));
+  assert.doesNotMatch(shown, /inspect NAME|show -- busy/);
   const queued = f.cli('send', 'review', 'hello', '--id', 'later', '--json');
   assert.equal(queued.status, 1);
   assert.match(queued.stderr, /queued behind/);
   assert.ok(queued.stderr.includes(command));
   assert.equal(JSON.parse(queued.stdout).requestId, 'later');
+  unlinkSync(join(f.paths.home, 'writer'));
+  for (const text of [
+    blocked.stderr,
+    queued.stderr,
+    f.cli('show', 'later').stdout,
+    f.cli('doctor', 'held', '--all').stdout,
+  ]) {
+    assert.match(text, /last attempt/i);
+    assert.match(text, /no prompt was sent on that attempt/i);
+    assert.ok(text.includes(command));
+    assert.doesNotMatch(text, /thread-a/);
+  }
+  for (const text of [f.cli('list', '--all').stdout, f.cli('inspect', 'review').stdout]) {
+    assert.match(text, /session_in_use .*last attempt/i);
+  }
+  assert.match(blocked.stderr, /inspect -- review/);
+  assert.match(blocked.stderr, /show -- busy/);
+  assert.match(queued.stderr, /show -- later/);
+  const saved = JSON.parse(f.cli('--json', 'show', 'later').stdout);
+  assert.equal(saved.reason, 'session_in_use');
+  assert.equal(saved.head.id, head.message.id);
   const rejected = f.cli('send', 'review', 'changed', '--id', 'busy');
   assert.match(rejected.stderr, /Request rejected/);
   assert.doesNotMatch(rejected.stderr, /accepted|retry/);
@@ -94,3 +117,31 @@ for (const PHASE of ['submission', 'polling']) {
     assert.doesNotMatch(diagnostics, /rejected/);
   });
 }
+
+test('inspect identifies a bound Codex thread without opening it', async (t) => {
+  const f = await reviewer(t);
+  const inspect = () => f.cli('inspect', 'review').stdout;
+  const details = () => JSON.parse(f.cli('--json', 'inspect', 'review').stdout);
+  assert.equal(details().backendSessionId, undefined);
+  assert.equal(f.cli('send', 'review', 'hello', '--id', 'one').status, 0);
+  const result = details();
+  assert.equal(result.sessionId, f.agent.sessionId);
+  assert.equal(result.backendSessionId, 'thread-a');
+  const stopped = JSON.parse(f.cli('--json', 'stop', 'review').stdout);
+  assert.deepEqual(stopped, { ...result, status: 'stopped' });
+  assert.deepEqual(details(), stopped);
+  assert.deepEqual(JSON.parse(f.cli('--json', 'start', 'review').stdout), result);
+  await f.stop();
+  const stop = await f.start();
+  assert.deepEqual(details(), result);
+  const output = inspect();
+  assert.match(output, /Aula Session ID\s+/);
+  assert.match(output.trimEnd(), /Backend Session ID\s+thread-a$/);
+  assert.doesNotMatch(f.cli('--json', 'list', '--all').stdout, /thread-a/);
+  assert.doesNotMatch(f.cli('show', 'one').stdout, /thread-a/);
+  assert.doesNotMatch(readFileSync(join(f.paths.home, 'events'), 'utf8'), /thread\/resume/);
+  assert.equal(f.cli('reset', 'review').status, 0);
+  assert.equal(details().backendSessionId, undefined);
+  assert.doesNotMatch(inspect(), /thread-a|Backend Session ID/);
+  await stop();
+});

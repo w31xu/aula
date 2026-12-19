@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { stringify } from 'smol-toml';
 import { call } from '../../src/cli/client.ts';
 import { installation } from './fixture.ts';
 
@@ -80,4 +82,23 @@ test('concurrent name reservations publish exactly one agent', async (t) => {
   assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
   assert.equal(JSON.parse(f.cli('--json', 'list', '--all').stdout).length, 1);
   await stop();
+});
+
+test('inspect keeps other backend references private', async (t) => {
+  const f = installation(t);
+  writeFileSync(
+    f.paths.file,
+    stringify({ backends: { pi: { model: 'test-model', workspace: f.paths.home } } }),
+  );
+  const stop = await f.start();
+  assert.equal(f.cli('create', 'review', '--backend', 'pi').status, 0);
+  await stop();
+  const db = new DatabaseSync(f.paths.database);
+  db.exec("UPDATE bindings SET reference='private-session.jsonl'");
+  db.close();
+  const close = await f.start();
+  const result = f.cli('--json', 'inspect', 'review');
+  assert.equal(result.status, 0);
+  assert.doesNotMatch(result.stdout, /private-session|backendSessionId/);
+  await close();
 });

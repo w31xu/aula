@@ -20,6 +20,13 @@ const ADAPTERS = new Map([
   ['pi', createPiBackend],
 ]);
 
+export function sessionDetails(backend: string, sessionId: string, reference: string | null) {
+  // Some adapters store private paths in their references.
+  return backend === 'codex' && reference !== null
+    ? { sessionId, backendSessionId: reference }
+    : { sessionId };
+}
+
 function records(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS agents (
     creation_id TEXT PRIMARY KEY, name TEXT NOT NULL, definition TEXT NOT NULL,

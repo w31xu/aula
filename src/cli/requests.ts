@@ -45,7 +45,7 @@ export async function send({ values, args }: Args) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
   if (result.status !== 'completed') {
-    throw new ClientError(diagnostic(home, result));
+    throw new ClientError(diagnostic(home, result, name));
   }
   if (!values.json && result.reply !== null) {
     process.stdout.write(`${result.reply}\n`);
@@ -82,7 +82,7 @@ async function waitForResult(home: string | undefined, requestId: string) {
   }
 }
 
-function diagnostic(home: string | undefined, result: RequestResult) {
+function diagnostic(home: string | undefined, result: RequestResult, name: string) {
   if (result.status === 'discarded') {
     return 'Request accepted, then discarded.';
   }
@@ -97,6 +97,6 @@ function diagnostic(home: string | undefined, result: RequestResult) {
   return [
     `Request accepted. Agent is blocked (${reason}).`,
     `${queued} Do not resend.`,
-    guidance(home, reason, head),
+    guidance(home, reason, head, { name, requestId: result.requestId }),
   ].join('\n');
 }

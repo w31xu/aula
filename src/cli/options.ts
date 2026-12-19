@@ -29,7 +29,10 @@ const HELP = new Map([
   ['start', 'NAME\n\nResume an agent.'],
   ['reset', 'NAME\n\nStart a fresh conversation.'],
   ['remove', 'NAME\n\nRetire an agent with an empty mailbox.'],
-  ['inspect', 'NAME\n\nShow saved settings and agent state.'],
+  [
+    'inspect',
+    'NAME\n\nShow saved settings, agent state and the backend session ID when available.',
+  ],
 ]);
 
 const OPTIONS = new Map([
