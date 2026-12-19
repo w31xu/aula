@@ -185,6 +185,7 @@ export function createRuntime(options: RuntimeOptions) {
     activate: dispatcher.activate,
     inspect: createInspector(storage),
     request: storage.request,
+    recent: storage.recent,
     listUnresolved: storage.listUnresolved,
     resolve(id: string, revision: number, decision: Decision) {
       storage.resolve({ id, revision, decision });

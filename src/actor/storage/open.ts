@@ -103,6 +103,7 @@ export function openStorage(
       maxContentBytes,
       all: guard(recovery.all),
       request: guard(inbox.request),
+      recent: guard(inbox.recent),
       detail: guard(recovery.detail),
       listUnresolved: guard(recovery.listUnresolved),
       resolve: guard((request: Parameters<typeof recovery.resolve>[0]) => {

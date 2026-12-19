@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -52,4 +53,31 @@ function assertReady(data: unknown) {
   if (!String(data).includes('listening')) {
     throw new Error(`Server failed to start: ${data}`);
   }
+}
+
+export async function reviewer(t: TestContext) {
+  const f = installation(t);
+  const executable = join(f.paths.home, 'codex.ts');
+  copyFileSync(new URL('../agent/provider.ts', import.meta.url), executable);
+  chmodSync(executable, 0o700);
+  symlinkSync(executable, join(f.paths.home, 'codex'));
+  const stop = await f.start();
+  const result = f.cli(
+    'create',
+    'review',
+    '--backend',
+    'codex',
+    '--instructions',
+    'Review changes.',
+  );
+  const agent = JSON.parse(result.stdout);
+  return { ...f, agent, stop };
+}
+
+export async function dropResponse(socketPath: string, path: string, body: unknown) {
+  const req = request({ socketPath, path, method: 'POST', agent: false });
+  const response = once(req, 'response');
+  req.end(JSON.stringify(body));
+  const [res] = await response;
+  res.destroy();
 }

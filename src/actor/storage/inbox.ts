@@ -84,6 +84,10 @@ export function createInbox(db: DatabaseSync, options: Options) {
     return receipt;
   }
 
+  return { spawn, send, ...queries(db) };
+}
+
+function queries(db: DatabaseSync) {
   function request(requestId: string) {
     const row = db
       .prepare(`
@@ -102,5 +106,17 @@ export function createInbox(db: DatabaseSync, options: Options) {
     };
   }
 
-  return { spawn, send, request };
+  function recent(actorId: string, limit: number) {
+    return db
+      .prepare(`
+      SELECT json_extract(identity,'$[2]') AS request_id FROM operations
+      JOIN deliveries ON message_id=json_extract(result,'$.id')
+      WHERE actor_id=? AND json_extract(identity,'$[0]')='external'
+      AND json_extract(identity,'$[1]')='send'
+      ORDER BY sequence DESC LIMIT ?
+    `)
+      .all(actorId, limit)
+      .map((row) => String(row.request_id));
+  }
+  return { request, recent };
 }

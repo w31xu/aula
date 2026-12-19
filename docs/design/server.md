@@ -82,8 +82,10 @@ aula show --agent reviewer --limit 5
 
 For operator requests, the CLI generates a request ID or accepts
 `--id REQUEST_ID`. Print it to
-stderr before submission. This ID identifies the external send. The runtime
-assigns a separate message ID for delivery and recovery.
+stderr before submission. IDs must fit in 512 UTF-8 bytes and cannot be
+blank, span lines, contain NUL, or equal `.` or `..`. The request ID identifies
+the external send. The runtime assigns a separate message ID for delivery
+and recovery.
 
 ### Acceptance
 
@@ -195,8 +197,8 @@ On a fatal storage failure, stop serving and report the failure.
 
 Use HTTP with JSON over an owner-only Unix socket at `<home>/aula.sock`.
 Keep the home directory private. All clients share the same authority.
-Bound request sizes and exclude prompts, replies, and raw provider errors
-from logs.
+Limit JSON request bodies to 512 KiB. Exclude prompts, replies, and raw
+provider errors from logs.
 
 | CLI | Request |
 | --- | --- |

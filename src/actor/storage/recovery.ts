@@ -30,7 +30,7 @@ function summary(db: DatabaseSync) {
     }));
 }
 
-function detail(db: DatabaseSync, id: string, limit: number) {
+function detail(db: DatabaseSync, id: string, limit: number, isRunning: boolean) {
   const actor = db.prepare('SELECT * FROM actors WHERE id=?').get(id);
   if (!actor) {
     throw new Error('Unknown actor');
@@ -43,6 +43,7 @@ function detail(db: DatabaseSync, id: string, limit: number) {
   return {
     id,
     behaviorKey: String(actor.behavior_key),
+    isRunning,
     status: String(actor.status),
     reason: actor.status === 'failed' ? 'factory_failure' : (head?.rejection_reason ?? null),
     head: head && {
@@ -153,7 +154,7 @@ function resolve(
 export function createRecovery(db: DatabaseSync, limit: number, hooks: Hooks) {
   return {
     all: () => summary(db),
-    detail: (id: string) => detail(db, id, limit),
+    detail: (id: string) => detail(db, id, limit, hooks.isRunning(id)),
     listUnresolved: () => unresolved(db, hooks),
     resolve: (request: Resolution) => resolve(db, limit, hooks, request),
   };

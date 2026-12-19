@@ -1,0 +1,79 @@
+import { parseArgs } from 'node:util';
+
+const HELP = new Map([
+  ['', 'COMMAND\n\nCommands: create, list, inspect, send, show, doctor'],
+  ['doctor', 'COMMAND\n\nCommands: configs'],
+  ['doctor configs', '[--check]\n\nValidate local settings and print their sources.'],
+  [
+    'send',
+    'NAME CONTENT [--id REQUEST_ID] [--detach]\n\nWait for a reply by default. Use --detach to print the accepted ID.\nOmit --id to generate a UUID.',
+  ],
+  [
+    'show',
+    'REQUEST_ID | --agent NAME [--limit COUNT]\n\nList recent requests (default: 10, range: 1-100) or show one result.',
+  ],
+  ['list', '--all\n\nList current agents.'],
+  [
+    'create',
+    'NAME --backend BACKEND [--workspace PATH] [--instructions TEXT]\n\nSelect codex, pi or agy. Omitted settings use server defaults.',
+  ],
+  ['inspect', 'NAME\n\nShow saved settings and agent state.'],
+]);
+
+const OPTIONS = new Map([
+  ['send', ['id', 'detach']],
+  ['show', ['agent', 'limit']],
+  ['list', ['all']],
+  ['doctor configs', ['check']],
+  ['create', ['backend', 'workspace', 'instructions']],
+]);
+
+export class UsageError extends Error {}
+export function usage(command: string, isInvalid = false) {
+  const name = command ? `aula ${command}` : 'aula';
+  const text = `Usage: ${name} ${HELP.get(command)}
+
+Options:
+      --home PATH  Select the installation (default: ~/.aula).
+  -h, --help       Show this help and exit.
+`;
+  if (isInvalid) {
+    process.stderr.write(`Invalid arguments.\n${text}`);
+    process.exitCode = 2;
+    return;
+  }
+  process.stdout.write(text);
+}
+
+export function parse() {
+  const { values, positionals } = parseArgs({
+    options: {
+      home: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+      agent: { type: 'string' },
+      limit: { type: 'string' },
+      id: { type: 'string' },
+      detach: { type: 'boolean' },
+      all: { type: 'boolean' },
+      check: { type: 'boolean' },
+      backend: { type: 'string' },
+      workspace: { type: 'string' },
+      instructions: { type: 'string' },
+    },
+    allowPositionals: true,
+  });
+  const command = positionals.splice(0, positionals[0] === 'doctor' ? 2 : 1).join(' ');
+  const help = HELP.get(command);
+  if (help === undefined) {
+    throw new UsageError(command.startsWith('doctor ') ? 'doctor' : '');
+  }
+  const options = Object.keys(values).filter((key) => key !== 'home' && key !== 'help');
+  if (values.home === '' || options.some((key) => !OPTIONS.get(command)?.includes(key))) {
+    throw new UsageError(command);
+  }
+  const hasArgs =
+    positionals.length + options.length > 0 ||
+    (command === 'doctor configs' && values.home !== undefined);
+  return { command, values, args: positionals, showHelp: values.help || !hasArgs };
+}
+export type Args = ReturnType<typeof parse>;

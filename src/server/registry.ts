@@ -9,6 +9,7 @@ import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
 import { type loadConfig, resolveAgentConfig } from '../config.ts';
 import { HttpError, type HttpRequest, type Input, text } from './http.ts';
+import { requests } from './requests.ts';
 
 type Settings = ReturnType<typeof loadConfig>['values'];
 type Definition = ReturnType<typeof resolveAgentConfig>;
@@ -112,11 +113,17 @@ export function routes(registry: ReturnType<typeof createRegistry>, runtime: Run
     const { status, reason } = runtime.inspect(id);
     return { ...agent, status, reason, sessionId: bindings.read(id).sessionId };
   }
+  const request = requests(runtime, (id) => {
+    agents.get(id);
+  });
   return ({ method, url, body }: HttpRequest) => {
-    if (method === 'POST' && url.pathname === '/agents') {
+    if (url.pathname.split('/')[1] === 'requests') {
+      return request({ method, url, body });
+    }
+    if (method + url.pathname === 'POST/agents') {
       return inspect(registry.create(runtime, body));
     }
-    if (method === 'GET' && url.pathname === '/agents') {
+    if (method + url.pathname === 'GET/agents') {
       return agents.list().map(({ id, name, backend }) => ({
         id,
         name,
@@ -125,8 +132,8 @@ export function routes(registry: ReturnType<typeof createRegistry>, runtime: Run
       }));
     }
     const match = /^\/agents\/([^/]+)$/u.exec(url.pathname);
-    if (method === 'GET' && match?.[1]) {
-      return inspect(match[1]);
+    if (match && method === 'GET') {
+      return inspect(text(match[1]));
     }
     throw new HttpError(404, 'Unknown route');
   };
