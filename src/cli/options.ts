@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { BACKEND_NAMES } from '../config.ts';
 
 const HELP = new Map([
   [
@@ -28,7 +29,7 @@ const HELP = new Map([
   ],
   [
     'create',
-    'NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSelect codex, pi or agy. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.',
+    `NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSupported backends: ${BACKEND_NAMES.join(', ')}. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.`,
   ],
   ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
   ['start', 'NAME\n\nResume an agent.'],

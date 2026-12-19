@@ -3,7 +3,16 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'smol-toml';
 
-export type Permissions = 'restricted' | 'full' | 'workspace-write' | 'bash';
+const PERMISSION_MODES = {
+  codex: ['restricted', 'workspace-write', 'full'],
+  pi: ['restricted', 'bash', 'full'],
+  agy: ['restricted', 'full'],
+} as const;
+
+export type BackendName = keyof typeof PERMISSION_MODES;
+export type Permissions = (typeof PERMISSION_MODES)[BackendName][number];
+export const BACKEND_NAMES = Object.freeze(Object.keys(PERMISSION_MODES));
+
 type Backend = Readonly<{ model: string; permissions: Permissions }>;
 const DEFAULT_PERMISSIONS = 'restricted';
 type Sources = Record<string, 'file' | 'default'>;
@@ -30,7 +39,7 @@ function read(file: string): unknown {
   }
 }
 
-function fields(value: unknown, path: string, keys: string[]) {
+function fields(value: unknown, path: string, keys: readonly string[]) {
   if (
     value === null ||
     typeof value !== 'object' ||
@@ -45,7 +54,7 @@ function fields(value: unknown, path: string, keys: string[]) {
   return value as Record<string, unknown>;
 }
 
-function parseBackend(value: unknown, name: string, file: string, sources: Sources): Backend {
+function parseBackend(value: unknown, name: BackendName, file: string, sources: Sources): Backend {
   const key = `backends.${name}`;
   const path = `${file}.${key}`;
   const { model, permissions } = fields(value, path, ['model', 'permissions']);
@@ -57,20 +66,14 @@ function parseBackend(value: unknown, name: string, file: string, sources: Sourc
   return Object.freeze({ model, permissions: parsePermissions(name, permissions, path) });
 }
 
-function parsePermissions(name: string, value: unknown, path: string): Permissions {
+function parsePermissions(name: BackendName, value: unknown, path: string): Permissions {
   if (value === undefined) {
     return DEFAULT_PERMISSIONS;
   }
-  if (value === 'restricted' || value === 'full') {
-    return value;
-  }
-  if (name === 'pi' && value === 'bash') {
-    return value;
-  }
-  if (name === 'codex' && value === 'workspace-write') {
-    return value;
-  }
-  return fail(`${path}.permissions`, 'Unsupported permission mode for this backend');
+  return (
+    PERMISSION_MODES[name].find((mode) => mode === value) ??
+    fail(`${path}.permissions`, 'Unsupported permission mode for this backend')
+  );
 }
 
 export function backendPermissions(
@@ -109,14 +112,15 @@ export function loadConfig(home?: string) {
   const paths = resolvePaths(home);
   const { file } = paths;
   const input = fields(read(file), file, ['backends', 'runtime']);
-  const configured = fields(input.backends, `${file}.backends`, ['codex', 'pi', 'agy']);
-  if (Object.keys(configured).length === 0) {
+  const configured = fields(input.backends, `${file}.backends`, BACKEND_NAMES);
+  const names = Object.keys(configured) as BackendName[];
+  if (names.length === 0) {
     return fail(`${file}.backends`, 'Configure at least one backend');
   }
   const sources: Sources = {};
   const backends: Record<string, Backend> = {};
-  for (const [name, value] of Object.entries(configured)) {
-    backends[name] = parseBackend(value, name, file, sources);
+  for (const name of names) {
+    backends[name] = parseBackend(configured[name], name, file, sources);
   }
   const runtime = fields(input.runtime ?? {}, `${file}.runtime`, [
     'concurrency',

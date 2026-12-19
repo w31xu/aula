@@ -6,9 +6,16 @@ import type { BehaviorFactory } from '../actor/types.ts';
 import { createAgyBackend } from '../agent/backends/agy.ts';
 import { createCodexBackend } from '../agent/backends/codex.ts';
 import { createPiBackend } from '../agent/backends/pi.ts';
+import type { Options } from '../agent/backends/process.ts';
 import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
-import { backendPermissions, type loadConfig, resolveAgentConfig } from '../config.ts';
+import type { AgentBackend } from '../agent/types.ts';
+import {
+  type BackendName,
+  backendPermissions,
+  type loadConfig,
+  resolveAgentConfig,
+} from '../config.ts';
 import { HttpError, type Input, text } from './http.ts';
 import { createLinks } from './links.ts';
 import { createTurns } from './turns.ts';
@@ -18,11 +25,13 @@ type Settings = Pick<ReturnType<typeof loadConfig>, 'paths' | 'values'>;
 type Definition = ReturnType<typeof resolveAgentConfig>;
 type Runtime = ReturnType<typeof createRuntime>;
 const KEY = 'agent-v1';
-const ADAPTERS = new Map([
-  ['codex', createCodexBackend],
-  ['agy', createAgyBackend],
-  ['pi', createPiBackend],
-]);
+const ADAPTERS = new Map(
+  Object.entries({
+    codex: createCodexBackend,
+    pi: createPiBackend,
+    agy: createAgyBackend,
+  } satisfies Record<BackendName, (options: Options) => AgentBackend>),
+);
 
 export function sessionDetails(backend: string, sessionId: string, reference: string | null) {
   // Some adapters store private paths in their references.

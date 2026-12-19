@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../src/config.ts';
+import { BACKEND_NAMES, loadConfig } from '../src/config.ts';
 
 function checkExample() {
   const home = mkdtempSync(join(tmpdir(), 'aula-example-'));
@@ -11,7 +11,7 @@ function checkExample() {
     const file = join(home, 'config.toml');
     writeFileSync(file, example);
     const { values, sources } = loadConfig(home);
-    assert.deepEqual(Object.keys(values.backends).sort(), ['agy', 'codex', 'pi']);
+    assert.deepEqual(Object.keys(values.backends).sort(), BACKEND_NAMES.toSorted());
     for (const [path, source] of Object.entries(sources)) {
       assert.equal(source, 'file', `Missing example setting: ${path}`);
       for (const key of path.split('.')) {

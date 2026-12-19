@@ -6,6 +6,12 @@ path resolution, and source tracking. It can run without a server or a
 database. See the [implementation plan](../plans/configuration.md) for
 the checks that cover this contract.
 
+Configuration declares the supported backend names and permission modes.
+The CLI uses those names for help, and the example check requires a table
+for every supported backend. The server registers one factory per name,
+checked by TypeScript. Only the server loads the adapters. Each adapter
+translates permissions into provider-specific settings.
+
 Each agent gets its [workspace](collaboration.md#workspaces) at creation.
 
 ## Installation layout

@@ -66,6 +66,14 @@ for (const ARGS of [[], ['doctor'], ['doctor', 'configs']]) {
   });
 }
 
+test('create help lists supported backends without reading the installation', () => {
+  const result = run('create', '--home=/missing', '--help');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\bcodex\b/u);
+  assert.match(result.stdout, /\bpi\b/u);
+  assert.match(result.stdout, /\bagy\b/u);
+});
+
 test('help skips configuration checks even when a home is supplied', () => {
   const result = run('doctor', 'configs', '--check', '--home=/missing', '-h');
   assert.equal(result.status, 0);
