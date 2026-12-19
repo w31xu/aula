@@ -5,13 +5,12 @@ import { HttpError, type HttpRequest, type Input, text } from './http.ts';
 import type { createWaiters } from './wait.ts';
 
 type Runtime = ReturnType<typeof createRuntime>;
-type Request = NonNullable<ReturnType<Runtime['request']>>;
-
+type View = 'status' | 'detail';
 type Work = ReturnType<Runtime['dependencies']>[number];
 
 function progress(runtime: Runtime, work: Work) {
   if (work.status === 'deferred') {
-    return { status: 'deferred', children: runtime.dependencies(work.id) } as const;
+    return { status: 'deferred' } as const;
   }
   const actor = runtime.mailbox(work.actorId);
   const { head, isRunning } = actor;
@@ -26,21 +25,26 @@ function progress(runtime: Runtime, work: Work) {
   return { status: 'blocked', head: head ?? work, reason, blocker: work.actorId } as const;
 }
 
-function state(runtime: Runtime, request: Request, nameOf: (id: string) => string): RequestState {
-  const { status, message, revision, attempt } = request;
-  if (status === 'completed' || status === 'discarded') {
-    return { status };
-  }
-  const todo: Work[] = [
-    { actorId: message.receiver.id, id: message.id, status, revision, attempt },
-  ];
+function activeState(
+  runtime: Runtime,
+  root: Work,
+  nameOf: (id: string) => string,
+  view: View,
+): RequestState {
+  const todo = [root];
   let blocked: Extract<ReturnType<typeof progress>, { status: 'blocked' }> | undefined;
+  const running = new Set<string>();
   let hasPending = false;
   for (const work of todo) {
     const step = progress(runtime, work);
     switch (step.status) {
       case 'running':
-        return step;
+        if (view === 'status') {
+          return step;
+        }
+        running.add(nameOf(work.actorId));
+        todo.push(...runtime.dependencies(work.id));
+        break;
       case 'blocked':
         blocked ??= step;
         break;
@@ -48,9 +52,12 @@ function state(runtime: Runtime, request: Request, nameOf: (id: string) => strin
         hasPending = true;
         break;
       case 'deferred':
-        todo.push(...step.children);
+        todo.push(...runtime.dependencies(work.id));
         break;
     }
+  }
+  if (running.size > 0) {
+    return { status: 'running', runningAgents: [...running].sort() };
   }
   if (hasPending) {
     return { status: 'pending' };
@@ -91,18 +98,18 @@ export function requests(
   admit: (id: string) => void,
   nameOf: (id: string) => string,
 ) {
-  function show(requestId: string): RequestResult {
+  function show(requestId: string, view: View): RequestResult {
     const request = runtime.request(requestId);
     if (!request) {
       throw new HttpError(404, 'Unknown request');
     }
 
-    return {
-      requestId,
-      message: request.message,
-      reply: request.reply,
-      ...state(runtime, request, nameOf),
-    };
+    const { status, message, reply, revision, attempt } = request;
+    if (status === 'completed' || status === 'discarded') {
+      return { requestId, message, reply, status };
+    }
+    const root = { actorId: message.receiver.id, id: message.id, status, revision, attempt };
+    return { requestId, message, reply, ...activeState(runtime, root, nameOf, view) };
   }
   return ({ method, url, body, signal }: HttpRequest) => {
     if (method === 'POST' && url.pathname === '/requests') {
@@ -113,11 +120,13 @@ export function requests(
     }
     if (url.pathname !== '/requests') {
       const id = decode(url.pathname.slice('/requests/'.length));
-      return url.searchParams.has('wait') ? waiters.wait(() => show(id), signal) : show(id);
+      return url.searchParams.has('wait')
+        ? waiters.wait(() => show(id, 'status'), signal)
+        : show(id, 'detail');
     }
     const { agentId, limit } = query(url);
     return runtime.recent(agentId, limit).map((requestId): RecentRequest => {
-      const { message, status } = show(requestId);
+      const { message, status } = show(requestId, 'status');
       return { requestId, createdAt: message.createdAt, status };
     });
   };

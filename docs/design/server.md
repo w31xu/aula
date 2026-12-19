@@ -151,6 +151,18 @@ reply, even after removal. An unknown ID returns HTTP 404. After a
 disconnect, check this ID before retrying. Never retry by resolving a
 name again. A retry requires the original target ID, request ID, and content.
 
+For a running request, `show REQUEST_ID` also prints `Running Agents`.
+The JSON field `runningAgents` contains a sorted array of distinct agent
+names. Omit it for other statuses. Include only live turns handling this
+request, its outstanding delegations or their results. A busy agent doing
+unrelated work does not count. Follow delegations from a running turn
+even before it defers, since another slot can already be handling them.
+
+For example, when Alice waits for Bob and Bob waits for Reviewer, the
+original request shows Reviewer. As each result is handled, the name
+changes to Bob and then Alice. Parallel turns appear together. Derive
+the names from the current request snapshot without storing a history.
+
 `show --agent NAME` lists request IDs, submission times, and statuses.
 Select external requests for the current actor in descending mailbox
 sequence before applying `--limit` (default 10, range 1–100).

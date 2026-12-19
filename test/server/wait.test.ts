@@ -110,6 +110,7 @@ test('a draining turn still owns the reply while later inputs are blocked', asyn
   const active = await read('first');
   assert.ok('status' in active);
   assert.equal(active.status, 'running');
+  assert.deepEqual(active.runningAgents, ['alice']);
   const next = await read('next');
   assert.ok('blocker' in next);
   assert.equal(next.blockerName, 'alice');
@@ -158,7 +159,7 @@ test('an executing sibling takes priority over a queued request', async (t) => {
     runtime,
     createWaiters(),
     () => {},
-    () => 'alice',
+    (id) => (id === free.id ? 'free' : 'busy'),
   );
   const result = await read({
     method: 'GET',
@@ -168,6 +169,7 @@ test('an executing sibling takes priority over a queued request', async (t) => {
   });
   assert.ok('status' in result);
   assert.equal(result.status, 'running');
+  assert.deepEqual(result.runningAgents, ['free']);
 });
 
 test('stopping a coordinator blocks its result only after downstream work finishes', {
@@ -209,7 +211,7 @@ test('stopping a coordinator blocks its result only after downstream work finish
     runtime,
     waiters,
     () => {},
-    (id) => (id === bob.id ? 'bob' : 'other'),
+    (id) => (id === bob.id ? 'bob' : 'reviewer'),
   );
   const read = (query = '') =>
     route({
@@ -225,9 +227,11 @@ test('stopping a coordinator blocks its result only after downstream work finish
   const active = await read();
   assert.ok('status' in active);
   assert.equal(active.status, 'running');
+  assert.deepEqual(active.runningAgents, ['reviewer']);
   release.resolve();
   const blocked = await waiting;
   assert.ok('blockerName' in blocked);
+  assert.equal('runningAgents' in blocked, false);
   assert.equal(blocked.blockerName, 'bob');
   assert.equal(blocked.reason, 'stopped');
   assert.equal(blocked.head.status, 'pending');
@@ -236,5 +240,77 @@ test('stopping a coordinator blocks its result only after downstream work finish
   const answer = await read('?wait');
   assert.ok('reply' in answer);
   assert.equal(answer.reply, 'reviewed');
+  assert.equal('runningAgents' in answer, false);
   assert.equal(reviews, 1);
+});
+
+test('the original request tracks parallel turns before defer and during result handling', {
+  timeout: 3000,
+}, async (t) => {
+  const writerStarted = Promise.withResolvers<void>();
+  const editorStarted = Promise.withResolvers<void>();
+  const answering = Promise.withResolvers<void>();
+  const finishEditing = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const runtime = createRuntime({
+    database: join(installation(t).paths.home, 'test.db'),
+    concurrency: 3,
+    behaviors: {
+      coordinator: () => async (message, ctx) => {
+        if (message.outcome) {
+          answering.resolve();
+          await release.promise;
+          return;
+        }
+        ctx.request('one', { receiver: writer, content: 'write' });
+        ctx.request('two', { receiver: editor, content: 'edit' });
+        await finishEditing.promise;
+        return { type: 'defer' };
+      },
+      writer: () => async () => {
+        writerStarted.resolve();
+        await release.promise;
+      },
+      editor: () => async () => {
+        editorStarted.resolve();
+        await finishEditing.promise;
+      },
+    },
+  });
+  t.after(() => {
+    finishEditing.resolve();
+    release.resolve();
+    return runtime.shutdown();
+  });
+  const alice = runtime.spawn('alice', 'coordinator');
+  const writer = runtime.spawn('writer', 'writer');
+  const editor = runtime.spawn('editor', 'editor');
+  const names = new Map([
+    [alice.id, 'alice'],
+    [writer.id, 'writer'],
+    [editor.id, 'editor'],
+  ]);
+  const route = requests(
+    runtime,
+    createWaiters(),
+    () => {},
+    (id) => names.get(id) ?? 'unknown',
+  );
+  async function running() {
+    const result = await route({
+      method: 'GET',
+      url: new URL('http://localhost/requests/req'),
+      signal: new AbortController().signal,
+      body: {},
+    });
+    assert.ok('status' in result);
+    assert.equal(result.status, 'running');
+    return result.runningAgents;
+  }
+  runtime.send('req', { receiver: alice, content: 'compose' });
+  await Promise.all([writerStarted.promise, editorStarted.promise]);
+  assert.deepEqual(await running(), ['alice', 'editor', 'writer']);
+  finishEditing.resolve();
+  await answering.promise;
+  assert.deepEqual(await running(), ['alice', 'writer']);
 });

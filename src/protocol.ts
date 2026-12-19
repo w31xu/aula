@@ -27,7 +27,8 @@ export type AgentDetails = AgentSummary &
   };
 export type Head = NonNullable<ReturnType<Runtime['inspect']>['head']>;
 export type RequestState =
-  | { status: 'pending' | 'running' | 'completed' | 'discarded' }
+  | { status: 'pending' | 'completed' | 'discarded' }
+  | { status: 'running'; runningAgents?: string[] }
   | { status: 'blocked'; reason: string; head: Head; blocker: string; blockerName: string };
 export type RequestResult = RequestState & {
   requestId: string;

@@ -18,7 +18,7 @@ const HELP = new Map([
   ],
   [
     'show',
-    'REQUEST_ID | --agent NAME [--limit COUNT]\n\nList recent requests (default: 10, range: 1-100) or show one result.',
+    'REQUEST_ID | --agent NAME [--limit COUNT]\n\nShow a request with its running agents or result. List recent operator requests with --agent (default: 10, range: 1-100).',
   ],
   ['link', 'WORKER --to BOT\n\nLink an unlinked worker to a bot.'],
   ['unlink', 'WORKER\n\nDisconnect a worker without resetting its session.'],

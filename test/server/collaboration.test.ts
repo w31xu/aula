@@ -94,6 +94,11 @@ test('one slot resumes the full chain after shutdown between delegation and work
   writeFileSync(join(f.alice.workspace, 'other'), other.home);
   assert.equal(f.cli('send', 'alice', 'delegate', '--id', 'root', '--detach').status, 0);
   await until(() => existsSync(join(f.bob.workspace, 'sent')));
+  assert.match(f.cli('show', 'root').stdout, /Running Agents\s+bob/);
+  assert.deepEqual(JSON.parse(f.cli('show', 'root', '--json').stdout).runningAgents, ['bob']);
+  const [recent] = JSON.parse(f.cli('show', '--agent', 'alice', '--json').stdout);
+  assert.equal(recent.status, 'running');
+  assert.equal('runningAgents' in recent, false);
   assert.equal(f.cli('unlink', 'reviewer').status, 1);
   assert.equal(f.cli('reset', 'alice').status, 1);
   assert.equal(f.cli('remove', 'alice').status, 1);
