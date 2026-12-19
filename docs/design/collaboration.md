@@ -54,9 +54,27 @@ including context from the previous bot. Use `aula reset reviewer` before
 relinking if the next collaboration needs a fresh session.
 
 Use names in the CLI and permanent actor IDs in stored links. Reusing a
-name never restores a link. Show `Role` in `list --all`. In `inspect NAME`,
-show the role, absolute workspace, and either `Workers` or `Bot`. Display
-`-` when unlinked.
+name never restores a link. In `inspect NAME`, show the role, description,
+absolute workspace, and either `Workers` or `Bot`. Display `-` when unlinked.
+
+## Finding collaborators
+
+An operator can give either role a short public `--description` at creation.
+Describe what the agent offers. Keep private instructions in `SOUL.md` or
+`--instructions`. The [directory](server.md#agents-and-conversations) shows
+the same agents and fields to everyone, including the caller, unlinked
+workers and stopped or failed agents.
+
+For example, Alice can find Bob by his description in `aula list --bots`.
+Bob can use `aula list --bot bob` to choose a reviewer for the project.
+Alice can also see Reviewer in `aula list --workers` and ask the linked bot
+to coordinate the review. Reading the directory never reserves a slot
+or grants permission to send.
+
+Check the current link on each new send. If a bot addresses another
+bot's worker, name the linked bot in the refusal so the caller can ask
+it for help. If the worker has no current bot, report that instead. Never
+redirect a request automatically.
 
 ## Workspaces
 
@@ -138,9 +156,11 @@ conflicting `--home` before connecting. Match the three identifiers to a
 live turn in that installation. The match expires when the handler
 settles. A retry gets a new attempt number.
 
-Reject partial, stale, or mismatched context. Reject management requests
-carrying any turn context at the server, including direct HTTP calls.
-Only calls without turn context follow the operator path.
+Reject partial, stale, or mismatched context even for reads. A live turn
+may list agents, including during a worker turn or with restricted tool
+permissions if the CLI is reachable. Only bots with delegation access may submit
+requests. Reject all other routes with turn context, including direct HTTP
+calls. Only calls without turn context follow the operator path.
 
 The receipt ID is a message ID. Match it to `inReplyTo` on the result.
 Only operator requests have a request ID for `show`.

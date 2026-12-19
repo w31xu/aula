@@ -50,12 +50,25 @@ A new command using a reused name selects the new agent.
 | `create NAME --role ROLE --backend BACKEND` | Save a [resolved definition](configuration.md#startup-and-agent-creation) and provision the agent. |
 | `link WORKER --to BOT` | Link a worker to one bot. |
 | `unlink WORKER` | Clear a link while preserving the session. |
-| `list --all` | Show names, roles, backends, actor states, and failure reasons. |
+| `list --all` | List all current agents. |
+| `list --bots`, `list --workers` | List the selected role. |
+| `list --bot NAME` | List the workers currently linked to this bot. |
 | `inspect NAME` | Show the definition, links, agent and session IDs, state, failure reason, and both capacity counts. |
 | `stop NAME` | Wait for the active turn and preserve queued inputs. |
 | `start NAME` | Enable a stopped or failed agent and schedule eligible work. |
 | `reset NAME` | Start a fresh conversation with the same identity, files, and unattempted inputs. |
 | `remove NAME` | Retire the agent and release its name. Keep history and session bindings. |
+
+Bare `list` shows help. Choose exactly one selector. The CLI filters one
+`GET /agents` snapshot by role or linked bot name. An unknown name or
+a worker supplied to `--bot` is an error. An empty match returns a table
+header or `[]` with `--json`.
+
+Sort by name. Show name, role, linked bot, backend, status, reason and
+description. JSON includes the permanent ID. Use null for missing links
+and descriptions, displayed as `-`. Never list workspace paths, session
+details or instructions. All callers get identical output for the same
+snapshot and options.
 
 Read lifecycle state from the runtime. Serialize management and recovery
 decisions per agent and reject new submissions during a change. Require
@@ -263,16 +276,18 @@ provider errors from logs.
 
 The CLI forwards [turn identity](collaboration.md#sending-from-a-turn)
 as `X-Aula-Turn`, the compact JSON array `[agentId,messageId,attempt]`.
-The server accepts only a live, delegating bot's name lookup
-(`GET /agents?name=NAME`) and `POST /requests` with this header. A turn
-send uses the `requestId` field as a per-input operation key. The receipt
+Validate the live turn before routing. All live turns can read `GET /agents`
+for discovery and name lookup. This endpoint rejects query parameters.
+Only a bot with delegation access can also call
+`POST /requests`. Reject every other route with this header. A turn send
+uses the `requestId` field as a per-input operation key. The receipt
 contains the message ID used to correlate the result.
 The header identifies the caller in a trusted installation. Anyone with
 socket access can omit it.
 
 | CLI | Request |
 | --- | --- |
-| `create` | `POST /agents` with name, role, backend and optional workspace, instructions and `botId` |
+| `create` | `POST /agents` with name, role, backend and optional description, workspace, instructions and `botId` |
 | `list`, `inspect` | `GET /agents`, `GET /agents/:id` |
 | `stop`, `start` | `POST /agents/:id/{stop,start}` |
 | `reset` | `POST /agents/:id/reset` with `expectedSessionId` |

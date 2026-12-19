@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AgentSummary } from '../protocol.ts';
 import { HttpError, text } from './http.ts';
 
-type Agent = Pick<AgentSummary, 'id' | 'role'> & { botId: string | null };
+type Agent = Pick<AgentSummary, 'id' | 'name' | 'role'> & { botId: string | null };
 
 export function createLinks(db: DatabaseSync, get: (id: string) => Agent) {
   function target(role: string, id: unknown) {
@@ -39,6 +39,21 @@ export function createLinks(db: DatabaseSync, get: (id: string) => Agent) {
   }
   return {
     target,
+    requireAccess(sender: string, receiver: string) {
+      const agent = get(receiver);
+      if (agent.role === 'bot' || agent.botId === sender) {
+        return;
+      }
+      const { bot } = details(agent);
+      const name = JSON.stringify(agent.name);
+      if (bot == null) {
+        throw new HttpError(403, `Worker ${name} is not linked to a bot`);
+      }
+      throw new HttpError(
+        403,
+        `Worker ${name} is linked to ${JSON.stringify(bot)}. Ask that bot instead.`,
+      );
+    },
     change,
     details,
     clear: (id: string) =>

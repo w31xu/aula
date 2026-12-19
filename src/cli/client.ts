@@ -1,6 +1,6 @@
 import { request } from 'node:http';
 import { resolvePaths } from '../config.ts';
-import type { AgentSummary } from '../protocol.ts';
+import type { ListedAgent } from '../protocol.ts';
 import { turnHeader } from '../turn.ts';
 import { callingTurn } from './turn.ts';
 
@@ -63,8 +63,7 @@ export function call<T = unknown>(
 }
 
 export async function identify(home: string | undefined, name: string) {
-  const path = callingTurn(home) ? `/agents?name=${encodeURIComponent(name)}` : '/agents';
-  const agents = await call<Pick<AgentSummary, 'id' | 'name'>[]>(home, path);
+  const agents = await call<ListedAgent[]>(home, '/agents');
   const agent = agents.find((item) => item.name === name);
   if (agent === undefined) {
     throw new ClientError('Unknown agent');

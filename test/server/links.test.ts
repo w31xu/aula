@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { call } from '../../src/cli/client.ts';
+import type { ListedAgent } from '../../src/protocol.ts';
 import { installation } from './fixture.ts';
 
 test('links are exclusive, persistent and independent of names and sessions', async (t) => {
@@ -45,4 +46,64 @@ test('create rejects invalid bot links before name lookup', async (t) => {
   const invalid = f.cli('create', 'x', '--backend', 'codex', '--role', 'bot', '--workspace', '.');
   assert.match(invalid.stderr, /workspace.*automatically/);
   await stop();
+});
+
+test('list selects agents and current links without disclosing private settings', async (t) => {
+  const f = installation(t);
+  const stop = await f.start();
+  const create = (role: string, name: string, ...args: string[]) => {
+    const result = f.cli('create', name, '--backend', 'codex', '--role', role, ...args);
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const list = (...args: string[]) => {
+    const result = f.cli('--json', 'list', ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout) as ListedAgent[];
+  };
+  create('bot', 'bob smith', '--description', 'Coordinate reviews');
+  create('bot', 'alice');
+  create(
+    'worker',
+    'reviewer',
+    '--workspace',
+    '.',
+    '--instructions',
+    'Private',
+    '--bot',
+    'bob smith',
+    '--description',
+    'Review code',
+  );
+  create('worker', 'free', '--workspace', '.');
+  assert.equal(f.cli('stop', 'reviewer').status, 0);
+  await stop();
+  const close = await f.start();
+  const bots = list('--bots');
+  const workers = list('--workers');
+  assert.deepEqual(
+    bots.map((a) => a.name),
+    ['alice', 'bob smith'],
+  );
+  assert.deepEqual(
+    workers.map((a) => a.name),
+    ['free', 'reviewer'],
+  );
+  assert.deepEqual(list('--all'), [...bots, ...workers]);
+  assert.deepEqual(list('--bot', 'alice'), []);
+  assert.deepEqual(list('--bot', 'bob smith'), [workers[1]]);
+  assert.equal(workers[0]?.bot, null);
+  assert.partialDeepStrictEqual(workers[1], {
+    bot: 'bob smith',
+    description: 'Review code',
+    status: 'stopped',
+  });
+  assert.partialDeepStrictEqual(bots[1], { bot: null, description: 'Coordinate reviews' });
+  assert.doesNotMatch(JSON.stringify(workers), /instructions|workspace|session|Private/i);
+  assert.match(f.cli('inspect', 'reviewer').stdout, /Description\s+Review code/);
+  assert.match(f.cli('list', '--bot', 'unknown').stderr, /Unknown bot/);
+  assert.match(f.cli('list', '--bot', 'free').stderr, /Expected a bot/);
+  assert.equal(f.cli('unlink', 'reviewer').status, 0);
+  assert.deepEqual(list('--bot', 'bob smith'), []);
+  await assert.rejects(call(f.paths.home, '/agents?name=alice'), /query/i);
+  await close();
 });

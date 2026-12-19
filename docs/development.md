@@ -14,11 +14,13 @@ shows help with no arguments, `-h`, or `--help`. Use `--json` in scripts.
 ```sh
 aula doctor configs --check
 aula doctor configs --home /path/to/installation
-aula create alice --role bot --backend codex
+aula create alice --role bot --backend codex --description "Coordinate project reviews"
 aula create reviewer --role worker --backend codex --workspace . --bot alice
 aula inspect alice
 aula list --all
-aula list --all --json
+aula list --bots
+aula list --workers
+aula list --bot alice --json
 ```
 
 Copy [config.example.toml](../config.example.toml) to `~/.aula/config.toml`

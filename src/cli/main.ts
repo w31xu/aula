@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { ConfigError, loadConfig } from '../config.ts';
-import type { AgentDetails, AgentSummary, RemovedAgent } from '../protocol.ts';
+import type { AgentDetails, ListedAgent, RemovedAgent } from '../protocol.ts';
 import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { doctor } from './doctor.ts';
 import { resetGuidance } from './guidance.ts';
@@ -35,6 +35,7 @@ async function create(values: Args['values'], name: string) {
     backend,
     workspace: workspace === undefined ? undefined : resolve(workspace),
     instructions,
+    description: values.description,
     botId: values.bot === undefined ? undefined : await identify(home, values.bot),
   });
 }
@@ -81,6 +82,30 @@ async function reset(home: string | undefined, path: string, name: string) {
   }
 }
 
+async function list({ args, values }: Args) {
+  const { home, all, bots, workers, bot } = values;
+  const selectors = [all, bots, workers, bot].filter((value) => value !== undefined);
+  if (args.length > 0 || selectors.length !== 1 || bot === '') {
+    throw new UsageError('list');
+  }
+  const agents = await call<ListedAgent[]>(home, '/agents');
+  if (bot !== undefined) {
+    const owner = agents.find((agent) => agent.name === bot);
+    if (owner === undefined) {
+      throw new ClientError(`Unknown bot: ${JSON.stringify(bot)}`);
+    }
+    if (owner.role !== 'bot') {
+      throw new ClientError(`Expected a bot, got worker ${JSON.stringify(bot)}`);
+    }
+    return agents.filter((agent) => agent.bot === bot);
+  }
+  if (all) {
+    return agents;
+  }
+  const role = bots ? 'bot' : 'worker';
+  return agents.filter((agent) => agent.role === role);
+}
+
 async function execute(input: Args) {
   const {
     command,
@@ -93,8 +118,8 @@ async function execute(input: Args) {
   if (command === 'doctor held' || command === 'doctor resolve') {
     return doctor(input);
   }
-  if (command === 'list' && args.length === 0) {
-    return call<AgentSummary[]>(home, '/agents');
+  if (command === 'list') {
+    return list(input);
   }
   if (command === 'show') {
     return show(input);
@@ -107,8 +132,8 @@ async function main() {
     usage(input.command);
     return;
   }
-  if (callingTurn(input.values.home) && input.command !== 'send') {
-    throw new ClientError('Only send is available during a turn');
+  if (callingTurn(input.values.home) && input.command !== 'send' && input.command !== 'list') {
+    throw new ClientError('Only list and send are available during a turn');
   }
   if (input.command === 'send') {
     await send(input);

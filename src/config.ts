@@ -147,7 +147,29 @@ export function loadConfig(home?: string) {
   return Object.freeze({ values, sources: Object.freeze(sources), paths });
 }
 
-type AgentOptions = { role: string; backend: string; workspace?: string; instructions?: string };
+type AgentOptions = {
+  role: string;
+  backend: string;
+  workspace?: string;
+  instructions?: string;
+  description?: unknown;
+};
+
+function publicDescription(value: unknown) {
+  if (value === undefined) {
+    return null;
+  }
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    !value.isWellFormed() ||
+    /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) ||
+    [...value].length > 200
+  ) {
+    return fail('description', 'Expected a single line of 1 to 200 characters without controls');
+  }
+  return value;
+}
 
 export function resolveAgentConfig(
   values: ReturnType<typeof loadConfig>['values'],
@@ -164,6 +186,7 @@ export function resolveAgentConfig(
   if (typeof instructions !== 'string' || instructions.includes('\0')) {
     return fail('instructions', 'Expected text without null characters');
   }
+  const description = publicDescription(options.description);
   if (options.role === 'bot') {
     if (options.workspace !== undefined) {
       return fail('bot', 'The bot workspace is created automatically');
@@ -171,7 +194,7 @@ export function resolveAgentConfig(
     if (options.instructions !== undefined) {
       return fail('bot', 'Use SOUL.md in the bot workspace');
     }
-    return Object.freeze({ role: 'bot', backend, model: configured.model });
+    return Object.freeze({ role: 'bot', backend, model: configured.model, description });
   }
   if (options.role !== 'worker') {
     return fail('role', 'Expected bot or worker');
@@ -179,6 +202,7 @@ export function resolveAgentConfig(
   const { workspace } = options;
   return Object.freeze({
     role: 'worker',
+    description,
     backend,
     model: configured.model,
     workspace: directory(workspace, 'workspace'),

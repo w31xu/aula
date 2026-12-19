@@ -97,13 +97,19 @@ test('agent settings use the snapshot and validate the selected workspace at cre
   const { values } = loadConfig(home);
   write({ backends: { pi: backends.codex } });
   const defaults = resolveAgentConfig(values, { role: 'bot', backend: 'codex' });
-  assert.deepEqual(defaults, { role: 'bot', backend: 'codex', ...backends.codex });
+  assert.deepEqual(defaults, {
+    role: 'bot',
+    backend: 'codex',
+    description: null,
+    ...backends.codex,
+  });
   assert.ok(Object.isFrozen(defaults));
   const override = {
     role: 'worker',
     backend: 'codex',
     workspace: tmpdir(),
     instructions: 'Review.',
+    description: 'Review code.',
   };
   assert.deepEqual(resolveAgentConfig(values, override), { ...override, model: 'model-a' });
   assert.deepEqual(values.backends.codex, { ...backends.codex, permissions: 'restricted' });
@@ -188,5 +194,20 @@ test('permission modes are validated for the selected backend', (t) => {
         assert.throws(() => loadConfig(home), /permissions/);
       }
     }
+  }
+});
+
+test('public descriptions accept up to 200 Unicode code points on one line', (t) => {
+  const { home, backends, write } = setup(t);
+  write({ backends });
+  const { values } = loadConfig(home);
+  const agent = { role: 'bot', backend: 'codex' };
+  const description = '🐱'.repeat(200);
+  assert.equal(resolveAgentConfig(values, { ...agent, description }).description, description);
+  for (const invalid of ['', ' ', '\0', 'a\nb', 'a\u2028b', 'x\t', '\ud800', `${description}x`]) {
+    assert.throws(
+      () => resolveAgentConfig(values, { ...agent, description: invalid }),
+      /description/,
+    );
   }
 });

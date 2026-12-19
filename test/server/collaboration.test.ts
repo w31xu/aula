@@ -58,6 +58,14 @@ async function setup(t: TestContext, permissions = 'full') {
   return { ...f, stop, alice, bob, worker, home };
 }
 
+function checkDirectory(f: Awaited<ReturnType<typeof setup>>, workspace: string) {
+  for (const args of [['--all'], ['--all', '--json'], ['--bot', 'bob']]) {
+    const expected = f.cli('list', ...args);
+    assert.equal(expected.status, 0, expected.stderr);
+    assert.equal(readFileSync(join(workspace, args.join('_')), 'utf8'), expected.stdout);
+  }
+}
+
 async function until(isReady: () => boolean) {
   for (let n = 0; n < 500; n++) {
     if (isReady()) {
@@ -72,6 +80,17 @@ test('one slot resumes the full chain after shutdown between delegation and work
 }, async (t) => {
   const f = await setup(t);
   const other = await setup(t);
+  const free = f.cli(
+    'create',
+    'free',
+    '--role',
+    'worker',
+    '--backend',
+    'codex',
+    '--workspace',
+    f.home,
+  );
+  assert.equal(free.status, 0, free.stderr);
   writeFileSync(join(f.alice.workspace, 'other'), other.home);
   assert.equal(f.cli('send', 'alice', 'delegate', '--id', 'root', '--detach').status, 0);
   await until(() => existsSync(join(f.bob.workspace, 'sent')));
@@ -86,6 +105,11 @@ test('one slot resumes the full chain after shutdown between delegation and work
   const stop = await f.start();
   const result = await call<RequestResult>(f.home, '/requests/root?wait');
   assert.equal(result.reply, 'Alice: Bob: reviewed');
+  checkDirectory(f, f.alice.workspace);
+  checkDirectory(f, f.worker.workspace);
+  const instructions = readFileSync(join(f.alice.workspace, 'instructions'), 'utf8');
+  assert.match(instructions, /aula list --bots/);
+  assert.match(instructions, /alice/);
   for (const name of ['alice', 'bob', 'reviewer']) {
     const agent = JSON.parse(f.cli('--json', 'inspect', name).stdout);
     assert.equal(agent.occupancy, 0);
@@ -115,15 +139,22 @@ test('partial turn context cannot fall back to operator management', async (t) =
   assert.equal(result.status, 1);
   assert.match(result.stderr, /context/i);
   assert.equal(f.cli('send', 'alice', 'unverified').stdout, 'unavailable\n');
+  checkDirectory(f, f.alice.workspace);
   assert.doesNotMatch(readFileSync(join(f.alice.workspace, 'instructions'), 'utf8'), /aula send/);
   assert.equal(existsSync(join(f.bob.workspace, 'events')), false);
   await f.stop();
 });
 
-function post(socketPath: string, path: string, header: string, body: unknown) {
+function withTurn(socketPath: string, path: string, header: string, body?: unknown) {
   return new Promise<number | undefined>((resolveStatus, reject) => {
     const req = request(
-      { socketPath, path, agent: false, method: 'POST', headers: { 'x-aula-turn': header } },
+      {
+        socketPath,
+        path,
+        agent: false,
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'x-aula-turn': header },
+      },
       (res) => {
         res.resume();
         resolveStatus(res.statusCode);
@@ -143,7 +174,7 @@ test('a new attempt recovers the receipt but an old or expired context cannot se
   const [held] = JSON.parse(f.cli('doctor', 'held', '--all', '--json').stdout);
   const header = (attempt: number) => JSON.stringify([f.alice.id, held.message.id, attempt]);
   const body = { agentId: f.bob.id, requestId: 'same', content: 'hello' };
-  const submit = (value: string) => post(f.paths.socket, '/requests', value, body);
+  const submit = (value: string) => withTurn(f.paths.socket, '/requests', value, body);
   assert.equal(await submit(header(1)), 403);
   assert.equal(
     f.cli('doctor', 'resolve', held.message.id, 'retry', '--revision', String(held.revision))
@@ -152,15 +183,20 @@ test('a new attempt recovers the receipt but an old or expired context cannot se
   );
   await until(() => existsSync(join(f.alice.workspace, 'retried')));
   assert.equal(await submit(header(1)), 403);
+  assert.equal(await withTurn(f.paths.socket, '/agents', header(1)), 403);
+  assert.equal(await withTurn(f.paths.socket, '/agents', '[]'), 403);
+  assert.equal(await withTurn(f.paths.socket, '/agents', header(2)), 200);
+  assert.equal(await withTurn(f.paths.socket, `/agents/${f.bob.id}`, header(2)), 403);
   assert.equal(await submit('[]'), 403);
   assert.equal(await submit(JSON.stringify([f.bob.id, held.message.id, 2])), 403);
   assert.equal(await submit(header(2)), 200);
-  assert.equal(await post(f.paths.socket, `/agents/${f.bob.id}/stop`, header(2), {}), 403);
+  assert.equal(await withTurn(f.paths.socket, `/agents/${f.bob.id}/stop`, header(2), {}), 403);
   assert.equal(JSON.parse(f.cli('inspect', 'alice', '--json').stdout).outstanding, 1);
   writeFileSync(join(f.alice.workspace, 'release'), '');
   const result = await call<RequestResult>(f.home, '/requests/root?wait');
   assert.equal(result.reply, 'Bob: OK');
   assert.equal(await submit(header(2)), 403);
+  assert.equal(await withTurn(f.paths.socket, '/agents', header(2)), 403);
   assert.equal(readFileSync(join(f.bob.workspace, 'events'), 'utf8').split('turn/start').length, 2);
   await f.stop();
 });
@@ -175,7 +211,7 @@ test('unlink and admission cannot both win for a paused bot', async (t) => {
   );
   const root = await call<RequestResult>(f.home, '/requests/a');
   const header = JSON.stringify([f.bob.id, root.message.id, 1]);
-  const send = post(f.paths.socket, '/requests', header, {
+  const send = withTurn(f.paths.socket, '/requests', header, {
     agentId: f.worker.id,
     content: 'review',
     requestId: 'ask',

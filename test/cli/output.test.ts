@@ -10,8 +10,8 @@ import { installation, reviewer } from '../server/fixture.ts';
 test('default output is readable and --json keeps structured results', async (t) => {
   const f = await reviewer(t);
   const list = f.cli('list', '--all');
-  assert.match(list.stdout, /NAME\s+ROLE\s+BACKEND\s+STATUS\s+REASON/);
-  assert.match(list.stdout, /review\s+bot\s+codex\s+enabled\s+-/);
+  assert.match(list.stdout, /NAME\s+ROLE\s+BOT\s+BACKEND\s+STATUS\s+REASON\s+DESCRIPTION/);
+  assert.match(list.stdout, /review\s+bot\s+-\s+codex\s+enabled\s+-/);
   const rows = JSON.parse(f.cli('--json', 'list', '--all').stdout);
   assert.equal(rows[0].id, f.agent.id);
   assert.match(f.cli('inspect', 'review').stdout, /Session ID\s+/);

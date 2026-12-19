@@ -3,6 +3,7 @@ import type { Turn } from '../turn.ts';
 
 export type RunInput = Readonly<{
   agentId: string;
+  agentName?: string;
   canDefer?: boolean;
   canDelegate?: boolean;
   turn?: Turn;

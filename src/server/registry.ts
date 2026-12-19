@@ -121,6 +121,7 @@ function agentFactory(
           return adapter({ model, workspace, bindings: store, permissions }).run({
             ...input,
             ...turns.input(self.id),
+            agentName: agent.name,
             instructions: prompt,
           });
         },
@@ -169,9 +170,10 @@ export function createRegistry(
     }
   }
   function create(runtime: Runtime, body: Input) {
-    const { name, backend, workspace, instructions } = body;
+    const { name, backend, workspace, instructions, description } = body;
     const options = {
       role: text(body.role),
+      description,
       backend: text(backend),
       ...(workspace === undefined ? {} : { workspace: text(workspace) }),
     };

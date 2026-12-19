@@ -118,7 +118,12 @@ startup. Errors identify the file, the affected field when applicable,
 and the rule that failed. They omit supplied values.
 
 At creation, `resolveAgentConfig` selects the configured model and validates
-the role. The server provisions a [bot workspace](collaboration.md#workspaces)
+the role. Both roles accept an optional public `--description`. Require one
+nonblank line of at most 200 Unicode code points without control characters.
+Save it with the definition, using null when omitted. The description is
+fixed at creation and independent of tool permissions and session instructions.
+
+The server provisions a [bot workspace](collaboration.md#workspaces)
 using the actor ID. Workers require an existing directory. The CLI resolves
 relative paths before submission. Optional worker instructions default to
 empty text and cannot contain null characters. Saved definitions keep the

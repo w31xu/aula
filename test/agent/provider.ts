@@ -106,6 +106,14 @@ function delegate(content: string) {
   return { type: 'defer' };
 }
 
+function captureDirectory() {
+  for (const args of [['--all'], ['--all', '--json'], ['--bot', 'bob']]) {
+    const result = cli('list', ...args);
+    assert.equal(result.status, 0, result.stderr);
+    writeFileSync(args.join('_'), result.stdout);
+  }
+}
+
 async function collaboration() {
   if (prompt === 'blocked probe') {
     return delegate('exit');
@@ -118,6 +126,7 @@ async function collaboration() {
     return { type: 'defer' };
   }
   if (prompt === 'unverified') {
+    captureDirectory();
     assert.equal(cli('send', 'bob', 'hello').status, 1);
     return { type: 'reply', content: 'unavailable' };
   }
@@ -125,9 +134,15 @@ async function collaboration() {
     return retrySend();
   }
   if (prompt === 'delegate') {
+    captureDirectory();
     assert.match(readFileSync('instructions', 'utf8'), /aula send/);
     assert.equal(cli('stop', 'bob').status, 1);
-    assert.equal(cli('send', 'reviewer', 'wrong').status, 1);
+    const rejected = cli('send', 'reviewer', 'wrong');
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /linked to "bob"/);
+    const unlinked = cli('send', 'free', 'wrong');
+    assert.equal(unlinked.status, 1);
+    assert.match(unlinked.stderr, /not linked to a bot/);
     const other = readFileSync('other', 'utf8');
     assert.match(cli('send', 'bob', 'wrong', '--home', other).stderr, /conflicts/);
     const first = cli('send', 'bob', 'delegate review', '--id', 'child');
@@ -144,6 +159,7 @@ async function collaboration() {
     return { type: 'defer' };
   }
   if (prompt === 'review') {
+    captureDirectory();
     assert.equal(cli('send', 'bob', 'bad').status, 1);
     return { type: 'reply', content: 'reviewed' };
   }

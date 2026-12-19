@@ -22,10 +22,13 @@ const HELP = new Map([
   ],
   ['link', 'WORKER --to BOT\n\nLink an unlinked worker to a bot.'],
   ['unlink', 'WORKER\n\nDisconnect a worker without resetting its session.'],
-  ['list', '--all\n\nList current agents.'],
+  [
+    'list',
+    '--all | --bots | --workers | --bot NAME\n\nList current agents, all bots, all workers, or workers linked to one bot.',
+  ],
   [
     'create',
-    'NAME --role bot|worker --backend BACKEND [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSelect codex, pi or agy. Bots get private workspaces. Workers require --workspace and accept --instructions.',
+    'NAME --role bot|worker --backend BACKEND [--description TEXT] [--workspace PATH] [--instructions TEXT] [--bot NAME]\n\nSelect codex, pi or agy. Public descriptions accept one line of up to 200 characters. Bots get private workspaces. Workers require --workspace and accept --instructions.',
   ],
   ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
   ['start', 'NAME\n\nResume an agent.'],
@@ -40,12 +43,12 @@ const HELP = new Map([
 const OPTIONS = new Map([
   ['send', ['id', 'detach']],
   ['show', ['agent', 'limit']],
-  ['list', ['all']],
+  ['list', ['all', 'bots', 'workers', 'bot']],
   ['doctor held', ['all', 'agent']],
   ['doctor resolve', ['revision']],
   ['doctor configs', ['check']],
   ['link', ['to']],
-  ['create', ['bot', 'role', 'backend', 'workspace', 'instructions']],
+  ['create', ['bot', 'role', 'description', 'backend', 'workspace', 'instructions']],
 ]);
 
 export class UsageError extends Error {
@@ -80,6 +83,9 @@ export function parse() {
       id: { type: 'string' },
       detach: { type: 'boolean' },
       all: { type: 'boolean' },
+      bots: { type: 'boolean' },
+      workers: { type: 'boolean' },
+      description: { type: 'string' },
       check: { type: 'boolean' },
       bot: { type: 'string' },
       to: { type: 'string' },

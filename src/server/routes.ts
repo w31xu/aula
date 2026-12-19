@@ -1,5 +1,5 @@
 import type { createRuntime } from '../actor/runtime.ts';
-import type { AgentDetails, AgentSummary, RemovedAgent } from '../protocol.ts';
+import type { AgentDetails, ListedAgent, RemovedAgent } from '../protocol.ts';
 import { holds } from './holds.ts';
 import { HttpError, type HttpRequest, text } from './http.ts';
 import { type createRegistry, sessionDetails } from './registry.ts';
@@ -49,6 +49,19 @@ function requireEmpty(runtime: Runtime, id: string) {
   if (occupancy + outstanding > 0) {
     throw new HttpError(409, 'Mailbox must be empty');
   }
+}
+
+function listAgents(registry: Registry, runtime: Runtime, url: URL): ListedAgent[] {
+  if (url.search) {
+    throw new HttpError(400, 'Unexpected query parameters');
+  }
+  const agents = registry.agents.list();
+  const names = new Map(agents.map(({ id, name }) => [id, name]));
+  return agents.map(({ id, name, role, backend, botId, description }) => {
+    const { status, reason } = runtime.inspect(id);
+    const bot = botId === null ? null : (names.get(botId) ?? null);
+    return { id, name, role, bot, backend, status, reason, description };
+  });
 }
 
 function lifecycle(registry: Registry, runtime: Runtime) {
@@ -124,8 +137,12 @@ export function routes(
   const send = turnRoute(registry, runtime, admit);
   const diagnose = holds(runtime, registry.agents, manage);
   function route(input: HttpRequest) {
-    if (input.turn !== undefined) {
-      return send(input, input.turn);
+    const caller = registry.turns.validateTurn(input.turn);
+    if (input.method === 'GET' && input.url.pathname === '/agents') {
+      return listAgents(registry, runtime, input.url);
+    }
+    if (caller) {
+      return send(input, caller);
     }
     const resource = input.url.pathname.split('/')[1];
     if (resource === 'holds') {
@@ -144,12 +161,6 @@ export function routes(
     } = input;
     if (method === 'POST' && path === '/agents') {
       return inspect(registry.create(runtime, body));
-    }
-    if (method === 'GET' && path === '/agents') {
-      return registry.agents.list().map(({ id, name, role, backend }): AgentSummary => {
-        const { status, reason } = runtime.inspect(id);
-        return { id, name, role, backend, status, reason };
-      });
     }
     const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset|link|unlink))?$/u.exec(path);
     if (!match) {

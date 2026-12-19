@@ -29,15 +29,18 @@ export function createTurns(home: string) {
     }
     return { turn: caller.turn, canDelegate: caller.canDelegate };
   }
-  function callerFor(header: string) {
+  function validateTurn(header: string | undefined) {
+    if (header === undefined) {
+      return;
+    }
     for (const caller of active.values()) {
-      if (turnHeader(caller.turn) === header && caller.canDelegate) {
+      if (turnHeader(caller.turn) === header) {
         return caller;
       }
     }
-    throw new HttpError(403, 'Invalid turn context or collaboration unavailable');
+    throw new HttpError(403, 'Invalid turn context');
   }
-  return { wrap, input, callerFor };
+  return { wrap, input, validateTurn };
 }
 
 export function turnRoute(
@@ -45,17 +48,9 @@ export function turnRoute(
   runtime: Runtime,
   admit: (id: string) => void,
 ) {
-  return ({ method, url, body }: HttpRequest, header: string) => {
-    const { turn, context } = registry.turns.callerFor(header);
-    if (method === 'GET' && url.pathname === '/agents' && url.searchParams.has('name')) {
-      const name = text(url.searchParams.get('name'));
-      return registry.agents
-        .list()
-        .filter((agent) => agent.name === name)
-        .map(({ id }) => ({ id, name }));
-    }
-    if (method !== 'POST' || url.pathname !== '/requests') {
-      throw new HttpError(403, 'Only send is available during a turn');
+  return ({ method, url, body }: HttpRequest, { turn, context, canDelegate }: Caller) => {
+    if (!canDelegate || method !== 'POST' || url.pathname !== '/requests') {
+      throw new HttpError(403, 'Operation unavailable during this turn');
     }
     return submit(turn, context, body);
   };
@@ -67,10 +62,7 @@ export function turnRoute(
     const id = text(body.agentId);
     if (!runtime.hasRequest(turn.messageId, key)) {
       admit(id);
-      const target = registry.agents.get(id);
-      if (target.role === 'worker' && target.botId !== turn.agentId) {
-        throw new HttpError(403, 'Worker is not linked to this bot');
-      }
+      registry.links.requireAccess(turn.agentId, id);
     }
     return context.request(key, { receiver: { id }, content: text(body.content) });
   }

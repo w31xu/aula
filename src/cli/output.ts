@@ -1,8 +1,8 @@
 import type { loadConfig } from '../config.ts';
 import type {
   AgentDetails,
-  AgentSummary,
   HeldMessage,
+  ListedAgent,
   RecentRequest,
   RemovedAgent,
   RequestResult,
@@ -11,7 +11,7 @@ import type {
 import { guidance } from './guidance.ts';
 import type { Args } from './options.ts';
 
-type Rows = AgentSummary[] | RecentRequest[] | HeldMessage[];
+type Rows = ListedAgent[] | RecentRequest[] | HeldMessage[];
 type Result =
   Rows | AgentDetails | RequestResult | Resolution | RemovedAgent | ReturnType<typeof loadConfig>;
 
@@ -104,7 +104,7 @@ function held(row: HeldMessage, home?: string) {
 }
 
 function formatRows(rows: Rows, { command, values }: Args) {
-  const agents = [['NAME', 'ROLE', 'BACKEND', 'STATUS', 'REASON']];
+  const agents = [['NAME', 'ROLE', 'BOT', 'BACKEND', 'STATUS', 'REASON', 'DESCRIPTION']];
   const requests = [['REQUEST ID', 'SUBMITTED', 'STATUS']];
   const holds: string[] = [];
   for (const row of rows) {
@@ -116,9 +116,11 @@ function formatRows(rows: Rows, { command, values }: Args) {
       agents.push([
         cell(row.name),
         cell(row.role),
+        cell(row.bot),
         cell(row.backend),
         cell(row.status),
         formatField('reason', row.reason),
+        cell(row.description),
       ]);
     }
   }

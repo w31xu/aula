@@ -7,10 +7,12 @@ export type AgentSummary = {
   id: string;
   name: string;
   role: 'bot' | 'worker';
+  description: string | null;
   backend: string;
   status: string;
   reason: string | null;
 };
+export type ListedAgent = AgentSummary & { bot: string | null };
 export type RemovedAgent = Pick<AgentSummary, 'id'>;
 export type AgentDetails = AgentSummary &
   ReturnType<typeof resolveAgentConfig> & {

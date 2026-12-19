@@ -46,6 +46,9 @@ test('invalid commands and incomplete decisions are rejected offline', (t) => {
   const f = installation(t);
   for (const args of [
     ['list', 'extra'],
+    ['list', '--bots', '--workers'],
+    ['list', '--all', '--bot', 'alice'],
+    ['list', '--bot', ''],
     ['doctor', 'held', '--agent', 'name', '--all'],
     ['doctor', 'resolve', 'id', 'retry'],
     ['doctor', 'resolve', 'id', 'retry', '--revision', '1.5'],
