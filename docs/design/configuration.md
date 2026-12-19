@@ -6,6 +6,9 @@ path resolution, and source tracking. It can run without a server or a
 database. See the [implementation plan](../plans/configuration.md) for
 the checks that cover this contract.
 
+The [workspace proposal](collaboration.md#workspaces) moves workspace
+selection from backend settings to agent creation.
+
 ## Installation layout
 
 ```text
@@ -47,6 +50,11 @@ values. Source paths use the original TOML names.
 
 Aula reads no settings from environment variables. Executable paths,
 permissions, and provider credentials stay outside this file.
+
+In the [collaboration proposal](collaboration.md#sending-from-a-turn),
+the server passes its resolved home to the CLI as part of a live turn.
+This routes calls to the originating installation without changing the
+startup configuration or the operator's home selection.
 
 ## Offline check
 

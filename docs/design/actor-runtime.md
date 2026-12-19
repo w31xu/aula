@@ -91,6 +91,13 @@ External input has a null sender. The caller can identify a different
 request being answered with `inReplyTo`. Deliver a frozen copy, including
 nested references.
 
+The [collaboration proposal](collaboration.md#reserving-room-for-results)
+extends admission for agent requests. It reserves space at the sender
+for the eventual result while preserving FIFO order. A reserved result
+can enter a stopped or failed actor's mailbox. See the proposed
+[completion rules](collaboration.md#completion-and-recovery) for atomic
+result delivery and late arrivals.
+
 ### Dispatch
 
 The head is the earliest unfinished delivery by sequence. Only a `pending`

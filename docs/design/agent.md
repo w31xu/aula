@@ -5,6 +5,9 @@ is its identity. The [actor runtime](actor-runtime.md) owns the mailbox,
 schedules turns, and recovers deliveries. The agent behavior passes each
 message to the backend and validates the result.
 
+See [Agent collaboration](collaboration.md) for the proposed bot and worker
+roles, workspace rules, and session instructions.
+
 ## Registering an agent
 
 The host pairs instructions with a backend. `createAgentBehavior` returns

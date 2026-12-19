@@ -7,17 +7,21 @@ runtime stores the reply on that message's delivery when it completes.
 
 See [Development](../development.md) for setup and local CLI usage.
 
+The [collaboration proposal](collaboration.md#roles-and-links) introduces
+roles and limits external requests to bots. Operators retain management
+and recovery access to workers. The examples below use the current CLI.
+
 ## Running Aula
 
 Prepare the [configuration](configuration.md) and run `npm start` in the
 project directory. In another terminal, create an agent and send a request.
 
 ```sh
-aula create reviewer --backend codex --workspace ~/projects/aula \
+aula create alice --backend codex --workspace ~/projects/aula \
   --instructions "Review changes and report defects."
 aula list --all
-aula inspect reviewer
-aula send reviewer "Review the latest commit"
+aula inspect alice
+aula send alice "Review the latest commit"
 ```
 
 Startup requires a private home directory and rejects an empty path.
@@ -90,9 +94,9 @@ again is a new request and can replace the conversation again.
 ## Requests
 
 ```sh
-request_id=$(aula send reviewer "Review the latest commit" --detach)
+request_id=$(aula send alice "Review the latest commit" --detach)
 aula show "$request_id"
-aula show --agent reviewer --limit 5
+aula show --agent alice --limit 5
 ```
 
 For operator requests, the CLI generates a request ID or accepts
@@ -153,7 +157,7 @@ an error. Include the blocking head and reason when known.
 ## Recovering held work
 
 ```sh
-aula doctor held --agent reviewer
+aula doctor held --agent alice
 aula doctor resolve 972b4b19-099b-4724-9e0d-01cd207398b0 retry --revision 3
 ```
 
