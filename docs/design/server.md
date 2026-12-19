@@ -29,6 +29,10 @@ same `--home PATH` to the CLI. Clients resolve the socket path without
 loading settings or starting a server. Help and the
 [configuration check](configuration.md#offline-check) work offline.
 
+If the client cannot connect, identify the installation and suggest
+checking `--home` and the server. Preserve recovery guidance for operations
+with an uncertain outcome.
+
 Every CLI command prints its own help when invoked without arguments,
 with `-h`, or with `--help`. Include commands, options, and defaults.
 Declare each command's usage and allowed options together. Accept global

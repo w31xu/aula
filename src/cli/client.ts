@@ -26,9 +26,10 @@ export function call<T = unknown>(
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const turn = callingTurn(home);
+    const paths = resolvePaths(turn?.home ?? home);
     const req = request(
       {
-        socketPath: resolvePaths(turn?.home ?? home).socket,
+        socketPath: paths.socket,
         path,
         method,
         agent: false,
@@ -58,7 +59,18 @@ export function call<T = unknown>(
         });
       },
     );
-    req.on('error', reject);
+    req.on('error', (cause: NodeJS.ErrnoException) => {
+      if (cause.syscall === 'connect') {
+        reject(
+          new ClientError(
+            `Cannot reach the Aula server. Check --home (${JSON.stringify(paths.home)}) and make sure the server is running.`,
+            { cause },
+          ),
+        );
+      } else {
+        reject(cause);
+      }
+    });
     req.end(JSON.stringify(body));
   });
 }

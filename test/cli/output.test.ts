@@ -112,6 +112,24 @@ test('send separates blocked, queued and rejected requests and points at the act
   await f.stop();
 });
 
+test('an unreachable installation points to the server and home before submission', (t) => {
+  const f = installation(t);
+  for (const args of [
+    ['list', '--all'],
+    ['send', 'alice', 'hello', '--id', 'unused'],
+  ]) {
+    if (args[0] === 'send') {
+      writeFileSync(f.paths.socket, '');
+    }
+    const result = f.cli('--json', ...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /server.*--home/iu);
+    assert.ok(result.stderr.includes(f.paths.home));
+    assert.doesNotMatch(result.stderr, /unused|accepted|unknown|ENOENT|ECONNREFUSED|ENOTSOCK/iu);
+  }
+});
+
 for (const PHASE of ['submission', 'polling']) {
   test(`a disconnect during ${PHASE} never resubmits or guesses the outcome`, async (t) => {
     const { paths } = installation(t);
