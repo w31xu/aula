@@ -80,7 +80,7 @@ Test silent completion, list order, and filtering before the limit.
   Use runtime `stop` and `start`.
 - [x] Check the [reset precondition](../design/server.md#resetting-a-conversation)
   before stopping the actor. Keep the original agent and session IDs
-  across reconnects.
+  in the CLI diagnostic on disconnect. Do not retry or query again.
 - [x] Record retirement before stopping the actor. Finish interrupted
   removals before dispatch. Keep original IDs and receipts.
 

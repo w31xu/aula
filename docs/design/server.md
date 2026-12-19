@@ -65,11 +65,13 @@ missing value with HTTP 400 and a mismatch with HTTP 409. Neither changes
 the actor or its binding. On a match, follow the
 [session replacement rules](agent.md#managing-conversations).
 
-If the response is lost, inspect the original actor by ID. A changed
-session ID means a replacement occurred. If the new session is stopped,
-use `start` to resume it. Any retry must keep both original IDs. Never
-refresh the precondition automatically. Running `reset NAME` again is a
-new request and can replace the conversation again.
+If the reset response is lost or the server returns HTTP 500, the CLI
+exits with code 1 and reports the original agent and session IDs. It
+does not retry or infer success from a later read. Use `inspect NAME`
+and verify the agent ID before comparing sessions. A different session
+means a replacement occurred. If the agent is stopped, use `start NAME`.
+A protocol retry must keep both original IDs. Running `reset NAME`
+again is a new request and can replace the conversation again.
 
 ## Requests
 

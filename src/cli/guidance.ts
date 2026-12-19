@@ -26,3 +26,17 @@ export function guidance(
   }
   return `Review the held message and any external effects before choosing a decision:\n  ${cli(home)} doctor held --all`;
 }
+
+export function resetGuidance(
+  home: string | undefined,
+  name: string,
+  id: string,
+  sessionId: string,
+) {
+  return [
+    `Reset outcome unknown. Original agent ID: ${id}. Original session ID: ${sessionId}.`,
+    `Do not repeat reset. Check the agent ID and session with: ${cli(home)} inspect -- ${quote(name)}`,
+    'For the same agent, a changed session ID confirms replacement.',
+    'Use start only if the agent is stopped.',
+  ].join('\n');
+}

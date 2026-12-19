@@ -2,8 +2,9 @@
 import { resolve } from 'node:path';
 import { ConfigError, loadConfig } from '../config.ts';
 import type { AgentDetails, AgentSummary, RemovedAgent } from '../protocol.ts';
-import { ClientError, call, identify } from './client.ts';
+import { ClientError, call, identify, RequestRejectedError } from './client.ts';
 import { doctor } from './doctor.ts';
+import { resetGuidance } from './guidance.ts';
 import { type Args, parse, UsageError, usage } from './options.ts';
 import { formatResult } from './output.ts';
 import { send, show } from './requests.ts';
@@ -32,26 +33,22 @@ async function agentCommand({ command, values, args }: Args) {
     case 'remove':
       return call<RemovedAgent>(home, path, 'DELETE');
     case 'reset':
-      return reset(home, path);
+      return reset(home, path, name);
     default:
       return call<AgentDetails>(home, `${path}/${command}`, 'POST');
   }
 }
-async function reset(home: string | undefined, path: string) {
-  const { sessionId } = await call<AgentDetails>(home, path);
+async function reset(home: string | undefined, path: string, name: string) {
+  const { id, sessionId } = await call<AgentDetails>(home, path);
   try {
     return await call<AgentDetails>(home, `${path}/reset`, 'POST', {
       expectedSessionId: sessionId,
     });
   } catch (cause) {
-    if (cause instanceof ClientError) {
+    if (cause instanceof RequestRejectedError) {
       throw cause;
     }
-    const current = await call<AgentDetails>(home, path);
-    if (current.sessionId === sessionId) {
-      throw cause;
-    }
-    return current;
+    throw new ClientError(resetGuidance(home, name, id, sessionId), { cause });
   }
 }
 
