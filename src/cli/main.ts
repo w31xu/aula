@@ -19,10 +19,35 @@ async function agentCommand({ command, values, args }: Args) {
       instructions,
     });
   }
-  if (command === 'inspect') {
-    return call(home, `/agents/${await identify(home, name)}`);
+  if (!['inspect', 'stop', 'start', 'reset', 'remove'].includes(command)) {
+    throw new UsageError(command);
   }
-  throw new UsageError(command);
+  const path = `/agents/${await identify(home, name)}`;
+  switch (command) {
+    case 'inspect':
+      return call(home, path);
+    case 'remove':
+      return call(home, path, 'DELETE');
+    case 'reset':
+      return reset(home, path);
+    default:
+      return call(home, `${path}/${command}`, 'POST');
+  }
+}
+async function reset(home: string | undefined, path: string) {
+  const { sessionId } = await call<{ sessionId: string }>(home, path);
+  try {
+    return await call(home, `${path}/reset`, 'POST', { expectedSessionId: sessionId });
+  } catch (cause) {
+    if (cause instanceof ClientError) {
+      throw cause;
+    }
+    const current = await call<{ sessionId: string }>(home, path);
+    if (current.sessionId === sessionId) {
+      throw cause;
+    }
+    return current;
+  }
 }
 
 async function execute(input: Args) {

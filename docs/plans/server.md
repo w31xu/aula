@@ -76,12 +76,12 @@ Test silent completion, list order, and filtering before the limit.
 
 ## 4. Manage existing agents
 
-- [ ] Serialize management per agent and reject new work during changes.
+- [x] Serialize management per agent and reject new work during changes.
   Use runtime `stop` and `start`.
-- [ ] Check the [reset precondition](../design/server.md#resetting-a-conversation)
+- [x] Check the [reset precondition](../design/server.md#resetting-a-conversation)
   before stopping the actor. Keep the original agent and session IDs
   across reconnects.
-- [ ] Record retirement before stopping the actor. Finish interrupted
+- [x] Record retirement before stopping the actor. Finish interrupted
   removals before dispatch. Keep original IDs and receipts.
 
 Stop during a live turn and confirm its reply commits. Restart a failed

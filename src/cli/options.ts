@@ -1,7 +1,10 @@
 import { parseArgs } from 'node:util';
 
 const HELP = new Map([
-  ['', 'COMMAND\n\nCommands: create, list, inspect, send, show, doctor'],
+  [
+    '',
+    'COMMAND\n\nCommands: create, list, inspect, stop, start, reset, remove, send, show, doctor',
+  ],
   ['doctor', 'COMMAND\n\nCommands: configs'],
   ['doctor configs', '[--check]\n\nValidate local settings and print their sources.'],
   [
@@ -17,6 +20,10 @@ const HELP = new Map([
     'create',
     'NAME --backend BACKEND [--workspace PATH] [--instructions TEXT]\n\nSelect codex, pi or agy. Omitted settings use server defaults.',
   ],
+  ['stop', 'NAME\n\nDrain the current turn and keep queued work.'],
+  ['start', 'NAME\n\nResume an agent.'],
+  ['reset', 'NAME\n\nStart a fresh conversation.'],
+  ['remove', 'NAME\n\nRetire an agent with an empty mailbox.'],
   ['inspect', 'NAME\n\nShow saved settings and agent state.'],
 ]);
 

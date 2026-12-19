@@ -1,0 +1,122 @@
+import type { createRuntime } from '../actor/runtime.ts';
+import { HttpError, type HttpRequest, text } from './http.ts';
+import type { createRegistry } from './registry.ts';
+import { requests } from './requests.ts';
+
+type Registry = ReturnType<typeof createRegistry>;
+type Runtime = ReturnType<typeof createRuntime>;
+
+function management(registry: Registry) {
+  const active = new Map<string, Promise<unknown>>();
+  function admit(id: string) {
+    registry.agents.get(id);
+    if (active.has(id)) {
+      throw new HttpError(409, 'Agent busy');
+    }
+  }
+  async function manage(id: string, change: () => Promise<unknown>) {
+    admit(id);
+    const result = change();
+    active.set(id, result);
+    try {
+      return await result;
+    } finally {
+      active.delete(id);
+    }
+  }
+  return { admit, manage, drain: () => Promise.allSettled(active.values()) };
+}
+
+function lifecycle(registry: Registry, runtime: Runtime) {
+  const { agents, bindings } = registry;
+  function inspect(id: string) {
+    const agent = agents.get(id);
+    const { status, reason } = runtime.inspect(id);
+    return { ...agent, status, reason, sessionId: bindings.read(id).sessionId };
+  }
+  async function reset(id: string, session: string) {
+    if (bindings.read(id).sessionId !== session) {
+      throw new HttpError(409, 'Session changed');
+    }
+    try {
+      await bindings.replaceSession(runtime, id);
+    } catch (cause) {
+      if (
+        cause instanceof Error &&
+        cause.message === 'Cannot replace session with unresolved work'
+      ) {
+        throw new HttpError(409, cause.message, { cause });
+      }
+      throw cause;
+    }
+  }
+  async function change(id: string, action: string, body: HttpRequest['body']) {
+    switch (action) {
+      case 'remove':
+        if (runtime.inspect(id).occupancy) {
+          throw new HttpError(409, 'Mailbox must be empty');
+        }
+        await registry.retire(runtime, id);
+        return { id };
+      case 'start':
+        if (runtime.inspect(id).status !== 'enabled') {
+          runtime.start(id);
+        }
+        break;
+      case 'stop':
+        await runtime.stop(id);
+        break;
+      case 'reset':
+        await reset(id, text(body.expectedSessionId));
+        break;
+      default:
+        throw new HttpError(404, 'Unknown route');
+    }
+    return inspect(id);
+  }
+  return { inspect, change };
+}
+
+export function routes(registry: Registry, runtime: Runtime) {
+  const { admit, manage, drain } = management(registry);
+  const { inspect, change } = lifecycle(registry, runtime);
+  const request = requests(runtime, admit);
+  function route(input: HttpRequest) {
+    const { method, url, body } = input;
+    const path = url.pathname;
+    if (path.split('/')[1] === 'requests') {
+      return request(input);
+    }
+    if (method === 'POST' && path === '/agents') {
+      return inspect(registry.create(runtime, body));
+    }
+    if (method === 'GET' && path === '/agents') {
+      return registry.agents.list().map(({ id, name, backend }) => ({
+        id,
+        name,
+        backend,
+        status: runtime.inspect(id).status,
+      }));
+    }
+    const match = /^\/agents\/([^/]+)(?:\/(stop|start|reset))?$/u.exec(path);
+    if (!match) {
+      throw new HttpError(404, 'Unknown route');
+    }
+    const actorId = text(match[1]);
+    const action = match[2];
+    return byId(actorId, action, input);
+  }
+  function byId(id: string, action: string | undefined, { method, body }: HttpRequest) {
+    if (method === 'GET' && action === undefined) {
+      return inspect(id);
+    }
+    if (method === 'DELETE' && action === undefined) {
+      return manage(id, () => change(id, 'remove', body));
+    }
+    if (method === 'POST' && action !== undefined) {
+      return manage(id, () => change(id, action, body));
+    }
+    throw new HttpError(404, 'Unknown route');
+  }
+  return { route, drain };
+}

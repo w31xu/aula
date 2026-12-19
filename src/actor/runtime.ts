@@ -183,6 +183,7 @@ export function createRuntime(options: RuntimeOptions) {
 
   return {
     activate: dispatcher.activate,
+    stopDispatch: dispatcher.stop,
     inspect: createInspector(storage),
     request: storage.request,
     recent: storage.recent,

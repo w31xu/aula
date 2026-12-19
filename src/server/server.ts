@@ -5,7 +5,8 @@ import { createRuntime } from '../actor/runtime.ts';
 import { openDatabase } from '../actor/storage/database.ts';
 import { ConfigError, loadConfig } from '../config.ts';
 import { serve } from './http.ts';
-import { createRegistry, routes } from './registry.ts';
+import { createRegistry } from './registry.ts';
+import { routes } from './routes.ts';
 import { close, listen } from './socket.ts';
 
 export async function startServer(home?: string) {
@@ -17,9 +18,11 @@ export async function startServer(home?: string) {
   const db = openDatabase(paths.database);
   const server = createServer();
   let runtime: ReturnType<typeof createRuntime> | undefined;
+  let api: ReturnType<typeof routes> | undefined;
   let closing: Promise<void> | undefined;
   async function shutdown() {
-    await close(server);
+    // Resets may still need the runtime while other mailboxes must stay idle.
+    await Promise.all([runtime?.stopDispatch(), close(server), api?.drain()]);
     await runtime?.shutdown();
     db.close();
   }
@@ -40,8 +43,9 @@ export async function startServer(home?: string) {
       deferDispatch: true,
       onStorageFailure: fail,
     });
-    registry.recover(runtime);
-    serve(server, routes(registry, runtime), fail);
+    await registry.recover(runtime);
+    api = routes(registry, runtime);
+    serve(server, api.route, fail);
     await listen(server, paths.socket);
     runtime.activate();
     return stop;

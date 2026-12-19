@@ -188,9 +188,10 @@ stops. Retain the retired definition and actor ID for historical requests.
    and admit clients. On startup failure, release acquired resources
    without running a handler. Standalone runtimes dispatch by default.
 
-On SIGINT or SIGTERM, stop admission, wait for management operations, and
-await runtime shutdown. Leave pending work on disk. Release the socket
-before closing the connection so a new owner cannot lose its socket.
+On SIGINT or SIGTERM, stop admission and dispatch immediately. Drain live
+turns and management operations before closing the runtime. Leave pending
+work on disk. Release the socket before closing the connection so a new
+owner cannot lose its socket.
 On a fatal storage failure, stop serving and report the failure.
 
 ## Local protocol

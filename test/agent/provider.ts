@@ -12,7 +12,7 @@ let prompt = '';
 function complete(status: string) {
   send({ method: 'turn/completed', params: { threadId: 'thread-a', turn: { id: 't', status } } });
 }
-function codex({ id, method, params }: Record<string, unknown>) {
+async function codex({ id, method, params }: Record<string, unknown>) {
   const config = params as {
     cwd: string;
     sandbox: string;
@@ -47,13 +47,18 @@ function codex({ id, method, params }: Record<string, unknown>) {
     if (prompt === 'cancel') {
       return;
     }
-    answerCodex();
+    await answerCodex();
   }
   if (method === 'turn/interrupt') {
     complete(prompt === 'cancel' ? 'interrupted' : 'completed');
   }
 }
-function answerCodex() {
+async function answerCodex() {
+  if (prompt === 'paused') {
+    await pause();
+    prompt = 'hello';
+  }
+
   const result = prompt === 'hello' ? { type: 'reply', content: 'OK' } : { type: 'silent' };
   for (const turnId of ['t', 'other']) {
     const item = {
@@ -201,7 +206,7 @@ async function main() {
     } else if (process.argv[2] === 'acp') {
       agy(packet);
     } else {
-      codex(packet);
+      await codex(packet);
     }
   }
 }

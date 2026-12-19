@@ -8,8 +8,7 @@ import { createPiBackend } from '../agent/backends/pi.ts';
 import { createAgentBehavior } from '../agent/behavior.ts';
 import { createBindings } from '../agent/bindings.ts';
 import { type loadConfig, resolveAgentConfig } from '../config.ts';
-import { HttpError, type HttpRequest, type Input, text } from './http.ts';
-import { requests } from './requests.ts';
+import { HttpError, type Input, text } from './http.ts';
 
 type Settings = ReturnType<typeof loadConfig>['values'];
 type Definition = ReturnType<typeof resolveAgentConfig>;
@@ -56,6 +55,9 @@ function records(db: DatabaseSync) {
         .prepare("SELECT actor_id FROM agents WHERE stage='active' ORDER BY name")
         .all()
         .map((row) => get(String(row.actor_id))),
+    removing: () => db.prepare("SELECT actor_id FROM agents WHERE stage='removing'").all(),
+    stage: (id: string, stage: 'removing' | 'retired') =>
+      db.prepare('UPDATE agents SET stage=? WHERE actor_id=?').run(stage, id),
     creating: () => db.prepare("SELECT creation_id FROM agents WHERE stage='creating'").all(),
   };
 }
@@ -79,7 +81,15 @@ export function createRegistry(db: DatabaseSync, values: Settings) {
     agents.publish(key, id);
     return id;
   }
-  function recover(runtime: Runtime) {
+  async function retire(runtime: Runtime, id: string) {
+    agents.stage(id, 'removing');
+    await runtime.stop(id);
+    agents.stage(id, 'retired');
+  }
+  async function recover(runtime: Runtime) {
+    for (const row of agents.removing()) {
+      await retire(runtime, String(row.actor_id));
+    }
     for (const row of agents.creating()) {
       publish(runtime, String(row.creation_id));
     }
@@ -103,38 +113,5 @@ export function createRegistry(db: DatabaseSync, values: Settings) {
     });
     return publish(runtime, agents.reserve(text(name), config));
   }
-  return { behaviors: { [KEY]: factory }, recover, create, agents, bindings };
-}
-
-export function routes(registry: ReturnType<typeof createRegistry>, runtime: Runtime) {
-  const { agents, bindings } = registry;
-  function inspect(id: string) {
-    const agent = agents.get(id);
-    const { status, reason } = runtime.inspect(id);
-    return { ...agent, status, reason, sessionId: bindings.read(id).sessionId };
-  }
-  const request = requests(runtime, (id) => {
-    agents.get(id);
-  });
-  return ({ method, url, body }: HttpRequest) => {
-    if (url.pathname.split('/')[1] === 'requests') {
-      return request({ method, url, body });
-    }
-    if (method + url.pathname === 'POST/agents') {
-      return inspect(registry.create(runtime, body));
-    }
-    if (method + url.pathname === 'GET/agents') {
-      return agents.list().map(({ id, name, backend }) => ({
-        id,
-        name,
-        backend,
-        status: runtime.inspect(id).status,
-      }));
-    }
-    const match = /^\/agents\/([^/]+)$/u.exec(url.pathname);
-    if (match && method === 'GET') {
-      return inspect(text(match[1]));
-    }
-    throw new HttpError(404, 'Unknown route');
-  };
+  return { behaviors: { [KEY]: factory }, recover, retire, create, agents, bindings };
 }
