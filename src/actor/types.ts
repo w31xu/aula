@@ -7,6 +7,8 @@ export type Outgoing = Readonly<{
   inReplyTo?: string;
 }>;
 
+export type Reply = Readonly<{ type: 'reply'; content: string }>;
+
 export type Message = Readonly<
   Outgoing & {
     id: string;
@@ -24,5 +26,6 @@ export type ActorContext = Readonly<{
 }>;
 
 // biome-ignore lint/suspicious/noConfusingVoidType: Async handlers with no return infer Promise<void>.
-export type Behavior = (message: Message, context: ActorContext) => Promise<Outgoing | void>;
+type BehaviorResult = Outgoing | Reply | void;
+export type Behavior = (message: Message, context: ActorContext) => Promise<BehaviorResult>;
 export type BehaviorFactory = (self: ActorRef) => Behavior;

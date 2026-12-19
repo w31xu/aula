@@ -12,6 +12,9 @@ export function openDatabase(path: string) {
     db.exec('BEGIN EXCLUSIVE');
     db.exec('PRAGMA locking_mode = EXCLUSIVE');
     db.exec(SCHEMA);
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('deliveries') WHERE name='reply'").get()) {
+      db.exec('ALTER TABLE deliveries ADD COLUMN reply TEXT');
+    }
     db.exec('COMMIT');
     return db;
   } catch (error) {

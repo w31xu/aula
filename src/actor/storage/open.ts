@@ -83,6 +83,7 @@ export function openStorage(
     return {
       maxContentBytes,
       all: guard(recovery.all),
+      request: guard(inbox.request),
       detail: guard(recovery.detail),
       listUnresolved: guard(recovery.listUnresolved),
       resolve: guard((request: Parameters<typeof recovery.resolve>[0]) => {
@@ -92,9 +93,9 @@ export function openStorage(
         recovery.resolve(request);
       }),
       actors: { start: guard(actors.start), stop: guard(actors.stop), fail: guard(actors.fail) },
-      complete: guard((input: string, output?: Envelope) => {
-        if (!output) {
-          deliveries.acknowledge(input);
+      complete: guard((input: string, output?: Envelope | string) => {
+        if (typeof output !== 'object') {
+          deliveries.acknowledge(input, output ?? null);
           return;
         }
         const receiver = deliver(input, output);

@@ -17,48 +17,32 @@ function interrupt(point: string) {
 function armCommit(point: string) {
   const exec = DatabaseSync.prototype.exec;
   mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
-    exec.call(this, sql);
-    if (sql !== 'COMMIT') {
-      return;
+    const completing =
+      sql === 'COMMIT' && this.prepare("SELECT 1 FROM deliveries WHERE status = 'completed'").get();
+    if (completing && point === 'before-commit') {
+      interrupt(point);
     }
-    const row = this.prepare(
-      "SELECT status FROM deliveries JOIN messages ON message_id=messages.id WHERE content IN ('hello','silent')",
-    ).get();
-    if (row?.status === point) {
+    exec.call(this, sql);
+    if (completing) {
       interrupt(point);
     }
   });
 }
 
-export function openAgentRuntime(workspace: string, content = 'hello') {
+export function openAgentRuntime(workspace: string) {
   const executable = join(workspace, 'provider.ts');
   const db = new DatabaseSync(join(workspace, 'sessions.db'));
   const bindings = createBindings(db);
   const backend = createCodexBackend({ workspace, bindings, executable, model: 'test-model' });
-  const replies: string[] = [];
   const database = join(workspace, 'actors.db');
   const agent = createAgentBehavior({ instructions: 'Review changes.', backend });
-  const runtime = createRuntime({
-    database,
-    behaviors: {
-      agent,
-      entry: () => async (message) => {
-        if (message.sender === null) {
-          return { receiver: { id: message.content }, content };
-        }
-        replies.push(message.content);
-        return;
-      },
-    },
-  });
-  return { runtime, bindings, replies, db };
+  const runtime = createRuntime({ database, behaviors: { agent } });
+  return { runtime, bindings, db };
 }
 
 async function run(workspace: string, point: string) {
-  const task = point === 'completed' ? 'silent' : 'hello';
-  const { runtime, bindings } = openAgentRuntime(workspace, point === 'prompt' ? 'cancel' : task);
+  const { runtime, bindings } = openAgentRuntime(workspace);
   const agent = runtime.spawn('review', 'agent');
-  const entry = runtime.spawn('entry', 'entry');
   bindings.provision(agent.id);
   if (point === 'bound') {
     const bind = bindings.bind;
@@ -67,10 +51,12 @@ async function run(workspace: string, point: string) {
       interrupt(point);
     });
   }
-  if (point === 'prepared' || point === 'completed') {
+  if (point !== 'bound' && point !== 'prompt') {
     armCommit(point);
   }
-  runtime.send('request', { receiver: entry, content: agent.id });
+  const task = point === 'silent' ? 'silent' : 'hello';
+  const content = point === 'prompt' ? 'cancel' : task;
+  runtime.send('request', { receiver: agent, content });
   if (point === 'prompt') {
     const path = join(workspace, 'events');
     while (!existsSync(path) || !readFileSync(path, 'utf8').includes('turn/start')) {

@@ -11,7 +11,7 @@ export function snapshot(message: Outgoing): Envelope {
   return { receiver, content: message.content, inReplyTo: message.inReplyTo ?? null };
 }
 
-export function validate({ content, inReplyTo }: Envelope, maxContentBytes: number) {
+export function validateContent(content: string, maxContentBytes: number) {
   if (
     typeof content !== 'string' ||
     !content.isWellFormed() ||
@@ -20,6 +20,10 @@ export function validate({ content, inReplyTo }: Envelope, maxContentBytes: numb
   ) {
     throw new Error('Invalid message content');
   }
+}
+
+export function validate({ content, inReplyTo }: Envelope, maxContentBytes: number) {
+  validateContent(content, maxContentBytes);
   if (inReplyTo !== null && (typeof inReplyTo !== 'string' || !inReplyTo.isWellFormed())) {
     throw new Error('Invalid reply reference');
   }

@@ -33,7 +33,7 @@ export function createDeliveries(db: DatabaseSync) {
       AND EXISTS (SELECT 1 FROM actors WHERE id = deliveries.actor_id AND status = 'enabled')
   `);
   const complete = db.prepare(`
-    UPDATE deliveries SET status = 'completed', revision = revision + 1
+    UPDATE deliveries SET status = 'completed', reply = ?, revision = revision + 1
     WHERE message_id = ? AND status = 'processing'
   `);
 
@@ -68,8 +68,8 @@ export function createDeliveries(db: DatabaseSync) {
           .run(id),
       );
     },
-    acknowledge(id: string) {
-      if (transact(db, () => complete.run(id).changes) !== 1) {
+    acknowledge(id: string, reply: string | null) {
+      if (transact(db, () => complete.run(reply, id).changes) !== 1) {
         throw new Error('Expected a processing delivery');
       }
     },

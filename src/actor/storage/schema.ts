@@ -30,6 +30,7 @@ export const SCHEMA = `
     revision INTEGER NOT NULL DEFAULT 0,
     prepared_output TEXT,
     rejection_reason TEXT,
+    reply TEXT,
     UNIQUE (actor_id, sequence)
   ) STRICT;
 

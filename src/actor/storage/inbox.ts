@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ActorRef, Message, Outgoing, Receipt } from '../types.ts';
 import { transact } from './database.ts';
+import { readMessage } from './deliveries.ts';
 import { enqueue, recordOperation, refusal, snapshot, validate } from './messages.ts';
 
 type Options = {
@@ -83,5 +84,23 @@ export function createInbox(db: DatabaseSync, options: Options) {
     return receipt;
   }
 
-  return { spawn, send };
+  function request(requestId: string) {
+    const row = db
+      .prepare(`
+      SELECT message_id, status, reply FROM operations
+      JOIN deliveries ON message_id = json_extract(result, '$.id')
+      WHERE identity = ?
+    `)
+      .get(identity('send', requestId));
+    if (!row) {
+      return;
+    }
+    return {
+      message: readMessage(db, String(row.message_id)),
+      status: String(row.status),
+      reply: row.reply === null ? null : String(row.reply),
+    };
+  }
+
+  return { spawn, send, request };
 }

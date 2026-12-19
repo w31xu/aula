@@ -271,3 +271,20 @@ test('shutdown commits an active final send without dispatching the receiver', a
   await reopened.shutdown();
   assert.deepEqual(seen, ['saved']);
 });
+
+test('an oversized direct reply holds the input and publishes no result', async (t) => {
+  const { runtime } = setup(t, {
+    large: () => async () => ({ type: 'reply', content: 'x'.repeat(65537) }),
+  });
+  const receiver = runtime.spawn('agent', 'large');
+  const { id } = runtime.send('request', { receiver, content: 'go' });
+  await nextTurn();
+  const [held] = runtime.listUnresolved();
+  assert.ok(held);
+  assert.equal(held.message.id, id);
+  assert.equal(held.status, 'processing');
+  assert.equal(runtime.request('request')?.reply, null);
+  runtime.resolve(id, held.revision, 'discard');
+  assert.equal(runtime.request('request')?.status, 'discarded');
+  assert.equal(runtime.request('request')?.reply, null);
+});

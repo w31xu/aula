@@ -36,7 +36,7 @@ test('one backend keeps overlapping agents and cancellation independent', async 
   assert.equal(f.events().filter((event) => event === 'abort').length, 1);
 });
 
-for (const POINT of ['bound', 'prompt', 'prepared', 'completed']) {
+for (const POINT of ['bound', 'prompt', 'before-commit', 'reply', 'silent']) {
   test(`recover an agent after a crash at ${POINT}`, async (t) => {
     const f = fixture(t);
     const workspace = f.options.workspace;
@@ -50,19 +50,23 @@ for (const POINT of ['bound', 'prompt', 'prepared', 'completed']) {
     assert.equal(child.stdout.trim(), POINT);
     const count = () => f.events().filter((event) => event === 'turn/start').length;
     assert.equal(count(), POINT === 'bound' ? 0 : 1);
-    const { runtime, bindings, replies, db } = openAgentRuntime(workspace);
+    const { runtime, bindings, db } = openAgentRuntime(workspace);
     try {
       const agent = runtime.spawn('review', 'agent');
       assert.equal(bindings.read(agent.id).reference, 'thread-a');
       await tick();
-      if (POINT === 'bound' || POINT === 'prompt') {
+      const request = runtime.request('request');
+      assert.ok(request);
+      if (POINT !== 'reply' && POINT !== 'silent') {
         const [held] = runtime.listUnresolved();
         assert.ok(held);
         assert.equal(held.status, 'processing');
         assert.equal(held.message.receiver.id, agent.id);
-        assert.deepEqual(replies, []);
+        assert.equal(request.reply, null);
+        assert.equal(request.status, 'processing');
       } else {
-        assert.deepEqual(replies, POINT === 'completed' ? [] : ['OK']);
+        assert.equal(request.status, 'completed');
+        assert.equal(request.reply, POINT === 'reply' ? 'OK' : null);
         assert.equal(runtime.inspect(agent.id).occupancy, 0);
       }
       assert.equal(count(), POINT === 'bound' ? 0 : 1);

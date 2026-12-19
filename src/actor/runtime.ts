@@ -1,6 +1,5 @@
 import { createDispatcher } from './dispatcher.ts';
-import type { createInbox } from './storage/inbox.ts';
-import { snapshot, validate } from './storage/messages.ts';
+import { snapshot, validate, validateContent } from './storage/messages.ts';
 import { openStorage } from './storage/open.ts';
 import type { Decision } from './storage/recovery.ts';
 import { createSupervisor } from './supervisor.ts';
@@ -15,7 +14,11 @@ type RuntimeOptions = {
   maxContentBytes?: number;
 };
 
-function createContext(input: Message, inbox: ReturnType<typeof createInbox>, timeout?: number) {
+function createContext(
+  input: Message,
+  inbox: ReturnType<typeof openStorage>['inbox'],
+  timeout?: number,
+) {
   const controller = new AbortController();
   const timer =
     timeout === undefined
@@ -65,6 +68,18 @@ async function invoke(
     turn.expire();
     if (result === undefined) {
       return { success: true } as const;
+    }
+    if ('type' in result) {
+      const { type, content } = result;
+      if (type !== 'reply' || 'receiver' in result) {
+        throw new Error('Invalid reply');
+      }
+      validateContent(content, maxContentBytes);
+      const output =
+        message.sender === null
+          ? content
+          : { receiver: message.sender.id, content, inReplyTo: message.id };
+      return { success: true, output } as const;
     }
     const output = snapshot(result);
     validate(output, maxContentBytes);
@@ -159,6 +174,7 @@ export function createRuntime(options: RuntimeOptions) {
 
   return {
     inspect: createInspector(storage),
+    request: storage.request,
     listUnresolved: storage.listUnresolved,
     resolve(id: string, revision: number, decision: Decision) {
       storage.resolve({ id, revision, decision });

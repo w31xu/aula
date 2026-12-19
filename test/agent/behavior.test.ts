@@ -16,7 +16,7 @@ function setup(t: TestContext, run: AgentBackend['run']) {
     database: join(dir, 'runtime.db'),
     behaviors: {
       reviewer: createAgentBehavior({ instructions: 'Review changes.', backend: { run } }),
-      entry: () => async (message) => {
+      caller: () => async (message) => {
         if (message.sender === null) {
           return { receiver: { id: message.content }, content: 'Check this.' };
         }
@@ -30,17 +30,17 @@ function setup(t: TestContext, run: AgentBackend['run']) {
     rmSync(dir, { recursive: true, force: true });
   });
   const reviewer = runtime.spawn('agent', 'reviewer');
-  const entry = runtime.spawn('entry', 'entry');
-  return { runtime, reviewer, entry, replies };
+  return { runtime, reviewer, replies };
 }
 
-test('runs after claim and routes a correlated reply through the entry actor', async (t) => {
+test('runs after claim and routes a correlated reply through the calling actor', async (t) => {
   const calls: RunInput[] = [];
-  const { runtime, reviewer, entry, replies } = setup(t, async (call) => {
+  const { runtime, reviewer, replies } = setup(t, async (call) => {
     calls.push(call);
     return { type: 'reply', content: 'Looks good.' };
   });
-  const request = runtime.send('request', { receiver: entry, content: reviewer.id });
+  const caller = runtime.spawn('caller', 'caller');
+  const request = runtime.send('request', { receiver: caller, content: reviewer.id });
   assert.equal(calls.length, 0);
   await tick();
   await tick();
@@ -52,20 +52,22 @@ test('runs after claim and routes a correlated reply through the entry actor', a
   assert.ok(input.signal instanceof AbortSignal);
   assert.equal(input.message.causationId, request.id);
   assert.equal(input.message.content, 'Check this.');
-  assert.deepEqual(input.message.sender, entry);
+  assert.deepEqual(input.message.sender, caller);
   const [reply] = replies;
   assert.ok(reply);
   assert.equal(reply.content, 'Looks good.');
   assert.equal(reply.inReplyTo, input.message.id);
   assert.equal(reply.causationId, input.message.id);
   assert.deepEqual(reply.sender, reviewer);
-  assert.deepEqual(reply.receiver, entry);
+  assert.deepEqual(reply.receiver, caller);
 });
 
 test('only explicit silence completes a direct request without a reply', async (t) => {
   const { runtime, reviewer } = setup(t, async () => ({ type: 'silent' }));
   runtime.send('check', { receiver: reviewer, content: 'Check.' });
   await tick();
+  assert.equal(runtime.request('check')?.status, 'completed');
+  assert.equal(runtime.request('check')?.reply, null);
   assert.equal(runtime.inspect(reviewer.id).occupancy, 0);
 });
 
@@ -90,29 +92,40 @@ test('holds failures and preserves input identity across explicit retry', async 
 
 test('reapplying a rejected reply never invokes the backend twice', async (t) => {
   let calls = 0;
-  const { runtime, entry, reviewer, replies } = setup(t, async () => {
+  const { runtime, reviewer, replies } = setup(t, async () => {
     calls++;
     return { type: 'reply', content: 'Report' };
   });
-  runtime.send('request', { receiver: entry, content: reviewer.id });
+  const caller = runtime.spawn('caller', 'caller');
+  runtime.send('request', { receiver: caller, content: reviewer.id });
   await tick();
-  await runtime.stop(entry.id);
+  await runtime.stop(caller.id);
   await tick();
   const [held] = runtime.listUnresolved();
   assert.ok(held);
   assert.equal(held.status, 'prepared');
-  runtime.start(entry.id);
+  runtime.start(caller.id);
   runtime.resolve(held.message.id, held.revision, 'reapply');
   await tick();
   assert.equal(replies[0]?.content, 'Report');
   assert.equal(calls, 1);
 });
 
-test('holds a reply without a sender', async (t) => {
+test('a direct request stores its reply with the original delivery', async (t) => {
   const { runtime, reviewer } = setup(t, async () => ({ type: 'reply', content: 'Report' }));
-  runtime.send('request', { receiver: reviewer, content: 'Check.' });
+  const message = { receiver: reviewer, content: 'Check.' };
+  assert.equal(runtime.request('request'), undefined);
+  const receipt = runtime.send('request', message);
+  assert.equal(runtime.request('request')?.status, 'pending');
   await tick();
-  assert.equal(runtime.listUnresolved()[0]?.status, 'processing');
+  const request = runtime.request('request');
+  assert.equal(request?.message.id, receipt.id);
+  assert.equal(request?.message.sender, null);
+  assert.equal(request?.status, 'completed');
+  assert.equal(request?.reply, 'Report');
+  assert.deepEqual(runtime.send('request', message), receipt);
+  assert.equal(runtime.inspect(reviewer.id).occupancy, 0);
+  assert.equal(runtime.inspect().length, 1);
 });
 
 for (const RESULT of [
@@ -122,9 +135,8 @@ for (const RESULT of [
   { type: 'silent', content: 'oops' },
 ]) {
   test(`holds malformed result ${JSON.stringify(RESULT)}`, async (t) => {
-    const { runtime, entry, reviewer } = setup(t, async () => RESULT as RunResult);
-    runtime.send('request', { receiver: entry, content: reviewer.id });
-    await tick();
+    const { runtime, reviewer } = setup(t, async () => RESULT as RunResult);
+    runtime.send('request', { receiver: reviewer, content: 'Check.' });
     await tick();
     assert.equal(runtime.listUnresolved()[0]?.status, 'processing');
   });

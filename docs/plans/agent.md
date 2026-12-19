@@ -20,7 +20,7 @@ network access, or model quota.
 
 - [x] Register `createAgentBehavior` with a controlled backend. Pass the
   actor ID, instructions, input message, and cancellation signal after claim.
-- [ ] Return a valid `reply` to the runtime and acknowledge explicit `silent`
+- [x] Return a valid `reply` to the runtime and acknowledge explicit `silent`
   without output. Hold exceptions and malformed results.
 
 Read an external reply by request ID. For an internal reply, verify both
@@ -86,7 +86,7 @@ selection precedes the prompt. Reject a quota warning even when ACP reports
   other finishes. Check that replies, sessions, and process cleanup stay
   independent.
 - [x] Verify recovery after binding and after prompt submission.
-- [ ] Terminate the host on either side of the direct reply commit.
+- [x] Terminate the host on either side of the direct reply commit.
   Reopen both stores and check delivery state and prompt counts.
 
 | Interruption | Expected result |
